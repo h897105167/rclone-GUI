@@ -1,195 +1,309 @@
+<div align="center">
+
+<img src="docs/assets/brand.svg" width="112" height="112" alt="RCGUI 标志：云端存储与原生桌面窗口" />
+
 # RCGUI
 
-<img src="docs/assets/brand.svg" alt="RCGUI" width="96" height="96" align="right">
+### 原生、轻量的 Windows rclone 桌面客户端
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+**Native, Lightweight Windows Desktop Frontend for [rclone](https://rclone.org/) (Rust + Slint · No WebView)**
 
-A Windows desktop front end for [rclone](https://rclone.org/), written in Rust with a [Slint](https://slint.dev) interface. There is no webview: the window is native, drawn by Slint, and talks to rclone over rclone's own RC API.
+[![Release](https://img.shields.io/github/v/release/h897105167/rclone_gui_windows?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone_gui_windows/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone_gui_windows/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
+[![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
+[![Downloads](https://img.shields.io/github/downloads/h897105167/rclone_gui_windows/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Plugin Store](https://img.shields.io/badge/Plugin%20Store-GitHub%20Pages-0EA5E9?style=flat-square&logo=githubpages&logoColor=white)](https://h897105167.github.io/rclone_gui_windows/store/)
 
-**Status: version 0.3.8 is in development.** The newest released build is **v0.3.7** (`v0.3.4` is tagged but has no Release — that publication was cancelled — so it is not a shipped build). Everything this page marks *developing* is in the tree at HEAD and has not shipped; nothing here is called released until a tag, a GitHub Release and the assets listed below actually exist together. The version history and the exact wording rules are in [`docs/VERSIONING.md`](docs/VERSIONING.md) and [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Neither `v0.3.0` nor `v0.3.1` got a tag: what the sections below call "0.3.0" is this same body of work, which shipped as 0.3.2.
+<br/>
 
-## What changed in 0.3.0
+**[简体中文](README.md)** • **[English](README_EN.md)**
 
-Until 0.2.1 RCGUI was strictly a client: you started `rclone rcd` yourself (or let the *one-click rclone* plugin do it) and pointed the app at that endpoint.
+<br/>
 
-0.3.0 (developing) makes RCGUI own a local rclone process by default, while keeping the old way as a first-class option:
+[🌟 功能概览](#highlights) • [✨ 核心特性](#features) • [⚙️ 内核与架构](#architecture) • [🧩 插件与商店](#plugins) • [🚀 下载与安装](#download) • [🛠️ 本地与云端构建](#build)
 
-<img src="docs/assets/core-modes.svg" alt="Two core modes: managed core (default) and external endpoint" width="720">
+[💻 命令行与安全](#cli) • [📚 文档索引](#docs) • [🤝 参与贡献](#contributing) • [⭐ Star 历史](#star-history) • [📋 更新日志](docs/CHANGELOG.md)
 
-| Mode | Who starts rclone | Who may stop it | When to use it |
-| --- | --- | --- | --- |
-| **Managed core** (default in 0.3.0) | RCGUI starts a bundled `rclone.exe` on a loopback port with a generated password | RCGUI, and only the process it started itself | You want to click the icon and use the app |
-| **External endpoint** | You, by hand or by a service manager | You. RCGUI only disconnects | You already run `rclone rcd` for other tools and want one source of truth |
+</div>
 
-The rules that make this safe are written down in [`AGENTS.md`](AGENTS.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the short version:
+---
 
-- RCGUI stops **only** the process it started, identified by PID plus a job object. It never calls `core/quit`, never kills a process it did not start, and never scans for stray `rclone.exe` on the machine.
-- If startup fails, it says why and stays stopped. It does not retry in the background forever, and it does not silently fall back to a different port.
-- Credentials for a managed core are generated per launch, kept in memory, and never written to logs.
+<a id="intro"></a>
 
-## Architecture
+## 📖 简介
 
-<img src="docs/assets/architecture.svg" alt="RCGUI layers: UI shell, core manager, RC transport, plugin sandbox, services" width="760">
+**RCGUI** 是一款专为 Windows 10 / 11 打造的原生 [rclone](https://rclone.org/) 桌面前端，使用 **Rust + [Slint](https://slint.dev)** 构建。不内嵌 WebView 浏览器内核，所有窗口与控件由 Slint 原生绘制，通过 rclone 自身的 RC API 完成连接、传输、挂载与服务管理。
 
-Five layers, and only the first one touches the screen:
+> [!NOTE]
+> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases) 为准**（当前代码树版本 **0.3.9**；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
 
-| Layer | Responsibility |
-| --- | --- |
-| **Shell / UI** | Slint views, keyboard navigation, the declarative settings panels plugins describe. Runs everything user-facing on the UI thread; long work hands off to async tasks. |
-| **Core manager** (developing) | Chooses managed core or external endpoint, starts and supervises the child process, reports health, performs the one orderly shutdown. |
-| **RC transport** | Typed client for rclone's RC API: handshake, timeouts, error mapping, the projection of remote state the UI renders. |
-| **Plugin sandbox** | WASI host for `wasm32-wasip1` modules, capability broker, per-plugin storage, HTTP entry dispatch. |
-| **Services** (partly developing) | Update check, plugin store, backup, sync and diagnostics live here as separate concerns, so none of them can block the UI. |
+> 💡 **设计重点**：
+> - **原生界面，无 WebView**：纯 Rust + Slint 渲染，支持深浅主题、4 套强调色与托盘/任务栏图标实时联动；
+> - **开箱即用且边界清晰**：默认由 RCGUI 启动并托管自带的 `rclone.exe`（受管内核），同时将连接外部 `rclone rcd` 保留为一等公民；
+> - **严格进程安全**：仅通过 PID + Windows Job Object 停止自己拉起的子进程，绝不调用 `core/quit`，绝不误杀外部 `rclone.exe`；
+> - **WASI 插件沙箱**：插件运行在 `wasm32-wasip1` 沙箱中，按最小权限声明能力，安装与解压前后均强制校验 SHA-256。
 
-The layers are not one crate each. The core manager is `crates/app/src/core.rs` — executable discovery, start, health, one orderly shutdown — and it exists at HEAD but has not shipped. `crates/rclone` is still an attach-only helper, and its test `crate_has_no_process_spawning` keeps asserting that it starts nothing; that test is not going away. The services layer is a set of modules in `crates/app/src/` (`maintenance.rs`, `store.rs`, `update.rs`, `backup.rs`, `sync_tasks.rs`, `cli.rs`), not a crate of its own. `docs/ARCHITECTURE.md` labels every piece as existing, partial or planned.
+---
 
-## Features
+<a id="highlights"></a>
 
-Status legend: **released** = present in v0.2.1; **developing** = in the tree at HEAD, unreleased.
+## 🌟 功能概览
 
-| Page | What you can do | Status |
-| --- | --- | --- |
-| **Dashboard** | Connection state and the endpoint actually in use, live counters for remotes / mounts / services / transfers, and a history of what the app just did | released |
-| **Files** | Two-pane browser — local disk left, remote right — sort menu, multi-select, upload and download into a chosen folder, drag and drop between panes | released |
-| **Remotes** | Create, edit, delete remotes; a dedicated **K-Vault** form (a WebDAV-derived rclone backend plus the site's own upload API, so links and de-duplication come from the site, not from DAV); a list of proxies bound per remote and re-applied on start | released |
-| **Mounts** | Mount to a drive letter with cache mode and read-only flags, see whether the letter appeared, install WinFsp from the official or a mirror source, re-create remembered mounts after the next connect | released |
-| **Services** | Serve a remote over HTTP, WebDAV, FTP, SFTP or DLNA with per-service credentials; start, stop, inspect, and re-create remembered services on reconnect | released |
-| **Transfers** | Live and finished transfers with progress, speed and totals, background jobs labelled by kind | released |
-| **Folder sync** | Sync a local folder to a remote on a chosen direction and interval; a round can start early when the local folder changes (on by default, only for local → remote, because local changes in the other direction are your own edits), and a folder that cannot be read is reported once | developing |
-| **Plugins** | Install, enable, disable, uninstall; declarative settings panel; restore a built-in plugin you removed; open the plugin directory | released |
-| **Settings** | RC endpoint and credentials, theme, accent colour, language, winget mirror, config path, `rcgui.conf` import/export, core selection | endpoint and appearance released; **core selection developing** |
-| **Plugin store** | Browse the static index, look up permissions and source, install a verified release archive | developing (index, page and the in-app client are all in the tree; unpublished) |
-| **Diagnostics** | `--diagnostics --json`, a support bundle, an accessibility tree dump for scripting and review | developing (the CLI is in the tree at HEAD; the contract is [`docs/CLI.md`](docs/CLI.md)) |
+| 功能模块 | 核心能力 |
+| :--- | :--- |
+| **仪表盘（Dashboard）** | 实时展示连接状态、当前端点，汇总远程 / 挂载 / 服务 / 传输计数与近期操作记录 |
+| **双栏文件浏览（Files）** | 本地磁盘与远程云盘双栏视图，支持排序、多选、上传文件与文件夹、拖拽互传 |
+| **资源管理器集成** | 可选零提权注册 HKCU 右键菜单「上传到远程（RCGUI）」，支持文件与文件夹混合多选整批上传 |
+| **远程管理（Remotes）** | 新建、编辑、删除 rclone 远程配置，列表自动读取当前内核原生后端与已启用插件预设 |
+| **磁盘挂载（Mounts）** | 配合 WinFsp 将远程云盘挂载为 Windows 本地盘符，支持常用缓存模式与启停管理 |
+| **文件服务（Serve）** | 一键启动 WebDAV / HTTP / FTP / SFTP 共享服务，查看监听地址并随时停止 |
+| **传输与同步（Transfers / Sync）** | 实时监控活跃任务进度、速度与历史日志，支持目录同步与备份任务 |
+| **受管内核 & 外部端点** | 默认托管自带增强版 rclone 内核（支持固定 RC 端口），也可无缝切换连接已有外部 RC 端点 |
+| **插件体系 & 插件商店** | WASI 沙箱插件支持声明式面板、随软件启停与定时动作；内置插件商店一键校验安装 |
+| **外观与多语言** | 跟随系统 / 浅色 / 深色主题，蓝 / 绿 / 紫 / 橙 4 套强调色，简体中文与 English 即时切换 |
+| **诊断与 CLI** | 支持一键导出脱敏日志，并提供 `--diagnostics --json`、`--validate-config`、`--upload` 等命令行入口 |
 
-Not planned, so it does not surprise anyone later: a webview UI, taking over a process RCGUI did not start, and adding native backends to an official rclone build by editing metadata.
+> 📋 完整变更记录与历史版本说明请查看 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
 
-## Install
+---
 
-Two artifacts per release, one naming scheme:
+<a id="features"></a>
 
+## ✨ 核心特性
+
+### 1. ⚡ 双模式内核：开箱即用，也尊重你现有的 rclone
+
+从 0.3.x 起，RCGUI 默认采用**受管内核（Managed Core）**——点开图标即可直接使用，同时完整保留连接外部 `rclone rcd` 的工作方式：
+
+<div align="center">
+  <img src="docs/assets/core-modes.svg" alt="两种内核模式：受管内核（默认）与外部端点" width="720" />
+</div>
+
+| 模式 | 谁启动 rclone | 谁可以停止它 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| **受管内核（默认）** | RCGUI 在回环地址上以内存随机密码启动随包 `rclone.exe`（支持设置固定 RC 端口） | 仅 RCGUI，且**只能**停它自己启动的那个进程 | 双击即用，不想折腾命令行与服务管理 |
+| **外部端点** | 你自己手动启动或交由系统服务管理 | 仅你自己，RCGUI 退出或切换时只断开连接 | 机器上已有 `rclone rcd` 服务，需要单一事实来源 |
+
+**三条不可突破的安全红线**（详见 [`AGENTS.md`](AGENTS.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)）：
+- RCGUI 只停止**自己启动**的子进程（PID + Job Object 双重绑定），永不调用 `core/quit`，永不扫描或结束机器上的其他 `rclone.exe`；
+- 内核启动失败（包括固定端口被占用）时明确报错并保持停止，绝不后台无限重试，也不静默更换端口；
+- 受管内核凭据每次启动现生成，仅存于内存中，永不落盘或写入日志。
+
+---
+
+### 2. 📂 双栏文件管理 & Windows 右键上传
+
+- **左右双栏联动**：左侧本地磁盘、右侧远程存储，支持排序、多选、跨栏拖拽上传/下载，以及直接**上传整个文件夹**（保留顶层目录名与 S3 空目录处理）；
+- **资源管理器右键集成**：在「设置 → 常规 → 资源管理器集成」中一键注册或移除右键菜单「上传到远程（RCGUI）」；仅写当前用户注册表 `HKCU`（无需管理员提权），支持文件与文件夹混合多选并通过单实例 IPC 汇聚到主窗口。
+
+---
+
+### 3. 🎨 原生视觉体验与强调色联动
+
+- **统一视觉标识**：exe、任务栏、系统托盘、安装向导、标题栏与品牌图共用同一套「云窗界面」设计，纯 Rust 4×4 超采样抗锯齿渲染，从 16px 托盘到高分屏大图标均边缘清晰；
+- **动态主题配色**：支持浅色 / 深色 / 跟随系统，提供**蓝 / 绿 / 紫 / 橙** 4 套强调色，切换后窗口控件、标题栏标志与系统托盘图标实时同步变色。
+
+---
+
+<a id="plugins"></a>
+
+## 🧩 WASI 插件体系与插件商店
+
+RCGUI 通过内嵌的 `wasm32-wasip1` 沙箱支持独立插件扩展，插件可声明自己的交互面板、权限清单（`kv` / `ui` / `fs` / `http` / `proc` / `net` / `rclone` / `env`）以及随软件启停钩子；所有插件包在拉取与解压前都会强制校验 SHA-256。
+
+- **在线插件商店页**：[https://h897105167.github.io/rclone_gui_windows/store/](https://h897105167.github.io/rclone_gui_windows/store/)
+- **当前收录插件**：
+
+| 插件 | 简介 | 分发方式 | 仓库 |
+| :--- | :--- | :--- | :--- |
+| **图床 (`imagehost`)** | 将图片上传到自有 rclone 远程并获取直链 / 短链 | 随包附带 & 商店 | [rcgui-plugin-imagehost](https://github.com/h897105167/rcgui-plugin-imagehost) |
+| **Teldrive (`teldrive`)** | 一键部署与升级 Teldrive、登录 Telegram、配置并挂载远程，支持随软件启停 | 随包附带 & 商店 | [rcgui-plugin-teldrive](https://github.com/h897105167/rcgui-plugin-teldrive) |
+| **K-Vault (`kvault`)** | K-Vault 站点连接向导、WebDAV 预设与目录文件管理 | 插件商店按需安装 | [rcgui-plugin-kvault](https://github.com/h897105167/rcgui-plugin-kvault) |
+
+<details open>
+<summary><b>🖼️ 插件界面与商店预览</b></summary>
+<br/>
+<div align="center">
+  <img src="docs/plugins-store-preview.png" alt="RCGUI 插件窗口商店标签页预览" width="720" />
+  <p><sub>插件窗口「商店」标签页布局预览（图中部分条目为测试示例数据，实际收录内容以商店索引为准）</sub></p>
+  <br/>
+  <img src="docs/oneclick-plugin-panel.png" alt="RCGUI 插件声明式配置面板示例" width="720" />
+  <p><sub>WASI 插件声明式操作面板示例</sub></p>
+</div>
+</details>
+
+> 📖 想开发或提交插件？请阅读 [`docs/PLUGIN.md`](docs/PLUGIN.md) 与 [`docs/store/README.md`](docs/store/README.md)。
+
+---
+
+<a id="architecture"></a>
+
+## ⚙️ 系统架构
+
+<div align="center">
+  <img src="docs/assets/architecture.svg" alt="RCGUI 五层架构图：界面外壳、内核管理、RC 传输、插件沙箱、服务层" width="760" />
+</div>
+
+五层解耦设计，只有第一层触碰屏幕：
+
+| 层级 | 核心职责 |
+| :--- | :--- |
+| **Shell / UI** | Slint 原生视图、键盘导航与插件声明式面板渲染；耗时操作全部下沉至异步任务 |
+| **Core Manager** | 受管内核与外部端点切换、`rclone.exe` 发现、子进程健康监控与有序退出 |
+| **RC Transport** | rclone RC API 的强类型客户端：握手、超时、错误映射与远端状态投影 |
+| **Plugin Sandbox** | `wasm32-wasip1` WASI 宿主、能力权限代理、插件独立存储与 HTTP 入口分发 |
+| **Services** | 更新检查、插件商店、配置备份、同步任务、日志脱敏导出与 CLI 诊断 |
+
+<details>
+<summary><b>📁 查看项目目录结构</b></summary>
+
+```text
+crates/
+  app/       Slint 视图、RC 接线、内嵌 HTTP 服务、受管内核（core.rs）、
+             图标渲染（icon_asset.rs）、服务模块（store / update / backup / sync / cli）
+  i18n/      中英文词典与 t / f 本地化辅助函数
+  profile/   带版本控制的 rcgui.conf 配置导入导出格式
+  rc/        rclone RC API 强类型客户端
+  rclone/    进程附着与可执行文件发现（守卫测试断言其不创建子进程）
+  plugin/    WASI 插件宿主、能力代理与包清单校验
+plugins/
+  manifest.json   随包插件的 tag、资产名与 SHA-256 锁清单
+packaging/        内核锁清单（core-manifest.json）与 Inno Setup 安装脚本
+scripts/          本地构建、拉取插件/内核、发布打包与性能测量脚本
+docs/             架构文档、插件协议、商店静态页与索引、版本与发布规范
 ```
-RCGUI-<version>-windows-x64-setup.exe      # installer
-RCGUI-<version>-windows-x64-portable.zip   # portable
-```
 
-- **Setup** installs per user by default — under `%LOCALAPPDATA%\Programs\RCGUI` — and asks for elevation only if you choose a location that needs it. Your data lives in `%APPDATA%\RCGUI` and is never overwritten by an upgrade: an uninstall leaves it in place.
-- **Portable**: unzip anywhere and run the exe next to an empty file named `portable`. The archive contains `rclone-gui.exe`, the pinned `core\rclone.exe`, the plugins that ship with the app, and a `licenses\` folder. Data then goes to `data\` beside the exe.
-- Both ship the **enhanced** rclone core by default: [gulp79/rclone-extra](https://github.com/gulp79/rclone-extra) at `v1.76.0-extra`, a fork of rclone v1.76.0 that adds backends upstream does not have (alist, alldebrid, teldrive, terabox). `core\.fetched.json` inside the package records which source was used and its SHA-256. Builds from plain upstream rclone are still possible and are named with an `-upstream` suffix, so the two can never be confused.
-- Both carry `SHA256SUMS` and the third-party license files (`licenses\`), including rclone's MIT `COPYING`. Download the checksums from the same Release page and compare before running.
+</details>
 
-**The 0.3.0 assets do not exist yet** — these filenames are the contract the release workflow implements, not links. The only published release is [v0.2.1](https://github.com/h897105167/rclone_gui_windows/releases/tag/v0.2.1), whose asset predates the scheme and is named `rclone-gui-v0.2.1-windows-amd64.zip`.
+---
 
-### Build from source
+<a id="download"></a>
+
+## 🚀 下载与安装
+
+前往 **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** 获取最新 Windows x64 发布包，每个版本均提供两种形态与校验文件：
+
+| 发行包 | 文件名格式 | 特点与数据目录 |
+| :--- | :--- | :--- |
+| **安装版（Setup）** | `RCGUI-<version>-windows-x64-setup.exe` | 默认按当前用户安装至 `%LOCALAPPDATA%\Programs\RCGUI`（无需管理员权限）；配置与插件数据保存在 `%APPDATA%\RCGUI`，升级与卸载均不会覆盖用户数据 |
+| **便携版（Portable）** | `RCGUI-<version>-windows-x64-portable.zip` | 解压即用；在 `rclone-gui.exe` 同级放置空文件 `portable` 即可将数据写入旁边的 `data\` 目录，适合 U 盘或隔离环境 |
+| **哈希校验文件** | `SHA256SUMS` | 记录当次发布全部产物的 SHA-256，运行前可使用 `certutil` 或 PowerShell `Get-FileHash` 核对 |
+
+> [!TIP]
+> **关于随包 rclone 内核**：
+> - 发布包默认内置增强版内核 **[gulp79/rclone-extra](https://github.com/gulp79/rclone-extra)**（`v1.76.0-extra`，在官方 rclone v1.76.0 基础上额外包含 `alist` / `alldebrid` / `teldrive` / `terabox` 等后端），来源与校验和记录在包内 `core\.fetched.json`，第三方许可证齐备于 `licenses\` 目录；
+> - 如需本地磁盘挂载功能，请额外安装 [WinFsp](https://winfsp.dev/)；仅做文件传输、远程管理或 Serve 服务时无需安装。
+
+<details>
+<summary><b>🔄 从 0.2.x 升级注意事项</b></summary>
+
+- 数据目录保持为 `%APPDATA%\RCGUI`；首次启动会自动迁移旧版 `%APPDATA%\rclone-gui\` 配置，既有设置不会丢失；
+- 若之前通过「一键插件」部署过 `bin\rclone.exe`，文件仍在磁盘上。新版本默认使用自带受管内核，如需继续使用旧二进制，可在设置中指定自定义内核路径，或自行运行 `rclone rcd` 并切换为**外部端点**模式；
+- 使用 **Teldrive** 远程时请确保所选内核包含 `teldrive` 后端（默认增强版内核与 Teldrive 插件部署的内核均已包含）。
+
+</details>
+
+---
+
+<a id="build"></a>
+
+## 🛠️ 本地与云端构建
+
+### 云端构建（无需本地安装 Rust）
+
+仓库的 `.github/workflows/ci.yml` 会在每次 Push、Pull Request 以及每日定时任务中自动完成格式检查（`rustfmt`）、Windows 全量单元测试、跨仓库真实 WASM 插件集成测试与便携包冒烟验证。
+
+无需本地工具链也可直接在 GitHub Actions 手动触发 **`release`** 工作流（`Actions` → `release` → `Run workflow`），产出完整的安装版、便携版与 `SHA256SUMS` 供测试下载（不会自动创建 Release，仅推送 `v*` tag 时发版）。
+
+### 本地从源码构建
+
+前置环境：Windows 10/11 x64、Rust MSVC 工具链、`rustup target add wasm32-wasip1`。
 
 ```powershell
 git clone https://github.com/h897105167/rclone_gui_windows.git
 cd rclone_gui_windows
+
+# 自动拉取校验锁清单中的插件与 rclone 内核并编译 Release 版本
 .\scripts\build.ps1 -Release
 ```
 
-`build.ps1` does three things in order: fetches the pinned plugin archives into `crates\app\assets\plugins\`, verifies each SHA-256 against `plugins/manifest.json`, then fetches the pinned rclone release into `target\release\core\` (that is the "core" — the `rclone.exe` the app manages itself), and finally builds the workspace. It prints the path of `target\release\rclone-gui.exe`. `-SkipPlugins` builds without touching the plugin cache, `-SkipCore` leaves `core\rclone.exe` out (the app then only has external endpoints to talk to), `-CoreZip <path>` uses a local rclone archive instead of downloading, `-CoreSource upstream` fetches plain upstream rclone instead of the default enhanced fork, and `-Run` launches the result.
+常用参数：`-SkipPlugins`（跳过拉取插件）、`-SkipCore`（不内置内核）、`-CoreSource upstream`（改用官方原版 rclone）、`-CoreZip <路径>`（使用本地内核压缩包）、`-Run`（编译后直接启动）。
 
-Packaging (`.\scripts\build-release.ps1`) refuses to run if the core or its `COPYING` is missing, so a release can never ship rclone without its license.
+打包发布件：`.\scripts\build-release.ps1`；性能测量：`.\scripts\measure-perf.ps1 -Exe .\target\release\rclone-gui.exe -Samples 5 -Json`（指标口径见 [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)）。
 
-Requirements: Windows 10/11 x64, Rust with the MSVC toolchain, and `rustup target add wasm32-wasip1` for the plugins. WinFsp is optional and only needed for the Mounts page.
+---
 
-### Build in the cloud
+<a id="cli"></a>
 
-Every push, every pull request and a daily run at 19:23 UTC of `.github/workflows/ci.yml` happens on GitHub's runners: formatting, the full test suite on Windows, one job that compiles the pinned plugin to wasm and runs the cross-repository tests, and a portable smoke package.
+## 💻 命令行与安全
 
-For a real installer without a local toolchain, run **release** by hand (`Actions` → `release` → `Run workflow`, pick the branch). It uploads `RCGUI-<version>-windows-x64-setup.exe`, the portable zip and `SHA256SUMS` as one downloadable artifact. A manual run never creates a Release — that step only runs for a `v*` tag.
-
-## Performance
-
-No performance numbers are published for 0.3.0, because no 0.3.0 build has been measured. The measurement tool is in the repository and anyone can run it:
+RCGUI 提供面向排查与脚本集成的命令行子接口（完整契约见 [`docs/CLI.md`](docs/CLI.md)）：
 
 ```powershell
-.\scripts\measure-perf.ps1 -Exe .\target\release\rclone-gui.exe -Samples 5 -Json
+rclone-gui.exe --version
+rclone-gui.exe --diagnostics --json
+rclone-gui.exe --validate-config <path>
+rclone-gui.exe --list-plugins
+rclone-gui.exe --upload -- <本地文件或文件夹路径...>
 ```
 
-It launches one process per sample with its own data directory, waits for the real readiness signal, reads working set, private bytes and peak, then ends only the process tree it started. A sample whose own data directory never appeared is dropped instead of being recorded, so an instance already running on your desktop cannot quietly flatter the result. It reports `null` when it cannot read a value and exits `2` rather than printing a zero. What each column means, the median convention, the known blind spots (Win32 alias executables cannot be measured; tray-only builds need `-HealthUrl`) and the rules for quoting a number are in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+**安全与隐私约束**：
+- **最小进程权限**：受管内核仅追踪并停止 RCGUI 自身创建的进程树；外部端点模式下仅断开连接；
+- **双重哈希校验**：插件包在下载和解压到 `%APPDATA%\RCGUI\plugins\<id>\` 前各做一次 SHA-256 校验，不匹配即硬失败；
+- **日志导出自动脱敏**：设置页导出的诊断日志会自动将密码、Token、Cookie、URL 查询串与 `user:password@` 口令替换为 `***`；
+- **洁净构建产物**：打包与 CI 严禁携带本地凭据、Token 或开发机绝对路径。
 
-## Privacy and plugin permissions
+---
 
-- No telemetry, no analytics, no network calls you did not configure. The update check and the plugin store are the only outbound requests the app makes on your behalf, and both are documented in [`docs/RELEASE.md`](docs/RELEASE.md).
-- External-endpoint RC passwords are stored in cleartext in `config.json`. Managed-core RC credentials are generated per launch and excluded from saved configuration and exports. Keep RC on loopback. `rclone obscure` is obfuscation, not encryption.
-- Plugins are `wasm32-wasip1` modules inside a WASI sandbox. They reach the system only through capabilities they declare in `config.json`: `kv`, `ui`, `fs`, `http`, `proc`, `net`, `rclone`, `env`. `fs.`, `proc.` and `http.` are the ones worth reading before you trust a plugin; the store page shows them next to every entry.
-- The embedded HTTP server (default port 5273) binds to loopback and has no authentication of its own. The port is no longer editable in Settings — the app still writes it to `config.json`, so change it there if you need to. Treat anything a plugin exposes through `http_entry` as reachable by any local process.
+<a id="docs"></a>
 
-## Plugins and the store
+## 📚 文档索引
 
-Plugins live in their own repositories; this repository keeps only the lock file `plugins/manifest.json`, which pins a tag, an asset name and a SHA-256 per plugin, and it builds the ones that ship with the app.
+| 文档 | 内容说明 |
+| :--- | :--- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 五层架构、内核模式、并发模型、缓存、凭据与状态清单 |
+| [`docs/PLUGIN.md`](docs/PLUGIN.md) | WASI 插件清单、权限能力、动作协议与 HTTP 入口 |
+| [`docs/store/README.md`](docs/store/README.md) | 插件商店索引 schema、提交规范与审核流程 |
+| [`docs/CLI.md`](docs/CLI.md) | 命令行参数契约与可访问性树导出说明 |
+| [`docs/RELEASE.md`](docs/RELEASE.md) | 产物命名、校验清单、内核锁文件与发布流程 |
+| [`docs/VERSIONING.md`](docs/VERSIONING.md) | 版本规则、Tag 策略与变更记录写法 |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | 完整变更日志（最新在上） |
+| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | 性能采集方法与客观引用口径 |
+| [`docs/proxy-verification.md`](docs/proxy-verification.md) | 各 rclone 后端代理支持情况实测记录 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 参与贡献指南、审查门槛与构建约定 |
 
-| Plugin | Version | What it does |
-| --- | --- | --- |
-| [imagehost](https://github.com/h897105167/rcgui-plugin-imagehost) | 0.6.1 | Uploads local images to an rclone remote, hands back a direct link (optionally shortened), and serves an HTTP upload endpoint |
-| [teldrive](https://github.com/h897105167/rcgui-plugin-teldrive) | 0.3.0 | Deploys teldrive, signs in to Telegram, creates channels and a bot, then adds the remote to rclone and mounts it. Needs the teldrive build of rclone — official rclone has no teldrive backend |
+---
 
-Those two are what the portable archive carries. The [oneclick](https://github.com/h897105167/rcgui-plugin-oneclick) plugin is not among them, and not in the store either: it starts and supervises its own rclone, which is now the managed core's job, and its newer builds no longer start rclone themselves. Installing it by hand therefore does not restore the old behaviour — use the managed core, or keep your own `rclone rcd` and connect in external-endpoint mode.
+<a id="contributing"></a>
 
-The intended deployment addresses are below. The new store goes live after this change is merged and its Pages workflow is enabled:
+## 🤝 参与贡献
 
-- Web page: <https://h897105167.github.io/rclone_gui_windows/store/>
-- Index the app reads: <https://h897105167.github.io/rclone_gui_windows/store/index.json>
+欢迎通过 [Issues](https://github.com/h897105167/rclone_gui_windows/issues) 反馈问题、提出建议或提交插件，也欢迎直接发起 [Pull Request](https://github.com/h897105167/rclone_gui_windows/pulls)。改动前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)，确保遵循进程安全边界与版本措辞规范。
 
-Every entry is a URL plus a SHA-256 that the app verifies before unpacking, so the index can list a plugin whose code lives in someone else's repository — including yours.
+### 🙏 贡献者
 
-Authors submit a manifest through a pull request to [`docs/store/index.json`](docs/store/index.json); the submission rules, the review gate and the checks the CI runs are in [`docs/store/README.md`](docs/store/README.md). Nothing in the store is executable code hosted by the repository — entries are URLs plus a SHA-256, and the app verifies the hash before unpacking.
+<a href="https://github.com/h897105167/rclone_gui_windows/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=h897105167/rclone_gui_windows" alt="RCGUI GitHub 贡献者列表" />
+</a>
 
-In 0.3.0, the new-remote list comes from the connected rclone core and presets declared by enabled plugins. The [kvault plugin](https://github.com/h897105167/rcgui-plugin-kvault) supplies the K-Vault connection wizard and WebDAV preset; the app no longer inserts that type unconditionally. The app retains the site's file-upload adapter and compatibility with existing remotes. The plugin ships as [kvault 0.3.2](https://github.com/h897105167/rcgui-plugin-kvault/releases/tag/v0.3.2) and is installed from the store, not bundled: the entry points at that Release asset and the app verifies its SHA-256 before unpacking. It requires RCGUI 0.3.2 or newer, because its panel has to be refreshed while you type; older builds are refused before installation.
+---
 
-<img src="docs/plugins-store-preview.png" alt="RCGUI 0.3.0 development build: the Plugins window with the Store tab open" width="720">
+<a id="star-history"></a>
 
-*A preview of the 0.3.0 development build: the Plugins window, Store tab. The rows are QA fixture data — one entry is deliberately fictional — so the picture shows the layout, not the published store contents.*
+## ⭐ Star 历史 (Star History)
 
-## Upgrading from 0.2.x
+<a href="https://www.star-history.com/#h897105167/rclone_gui_windows&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date&amp;theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" />
+    <img alt="RCGUI Star History" src="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" width="100%" />
+  </picture>
+</a>
 
-- Your data directory stays `%APPDATA%\RCGUI`; a first run also copies an existing `%APPDATA%\rclone-gui\` over, so older installs keep their settings.
-- If you used the one-click plugin, its `bin\rclone.exe` is still on disk and still usable. 0.3.0 starts a managed core by default; point the app at that binary as a custom core if you would rather keep using it, or keep running your own `rclone rcd` and connect in **external endpoint** mode. What no longer works is letting the plugin start rclone for you: the newer plugin builds do not.
-- **teldrive** remotes need care: the plugin deploys a `bin\rclone.exe` built from the tgdrive/rclone fork, because official rclone has no teldrive provider. If the core currently selected in Settings has no `teldrive` backend, choose that deployed `bin\rclone.exe` as the core. Editing a remote's metadata cannot add a native backend to an official rclone build.
+---
 
-## Documentation
+## 📄 许可证
 
-| File | Contents |
-| --- | --- |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, core modes, concurrency, caching, credentials, accessibility, and what is planned rather than built |
-| [`docs/PLUGIN.md`](docs/PLUGIN.md) | Plugin manifest, capabilities, action protocol, HTTP entry points |
-| [`docs/store/README.md`](docs/store/README.md) | Store index schema, submission and review process |
-| [`docs/CLI.md`](docs/CLI.md) | Command-line contract for 0.3.0 — in the tree, not yet released: `--version`, `--diagnostics --json`, `--validate-config <path>`, `--list-plugins`, `--export-accessibility-tree <path>` |
-| [`docs/RELEASE.md`](docs/RELEASE.md) | Artifact names, checksums, the pinned core manifest, and what a release must contain |
-| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | What is measured, how, and how to quote a number honestly |
-| [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | 0.3.0 requirement mapping, acceptance evidence and remaining release checks |
-| [`docs/VERSIONING.md`](docs/VERSIONING.md) | Version rules, tag policy, changelog rules |
-| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Everything that changed, newest first |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Build, review gates, what gets rejected |
-| [`docs/proxy-verification.md`](docs/proxy-verification.md) | What each rclone backend actually accepts for a proxy, measured |
-
-## Project layout
-
-```
-crates/
-  app/       Slint views, RC wiring, embedded HTTP server, managed core
-             (core.rs), services (maintenance, store, update, backup,
-             sync, cli), K-Vault file adapter and legacy compatibility
-  i18n/      Chinese/English dictionaries and the t / f helpers
-  profile/   the versioned rcgui.conf import/export format
-  rc/        typed client for rclone's RC API
-  rclone/    process helpers: attach and exe discovery only; its guard
-             test asserts that it starts nothing
-  plugin/    WASI plugin host, capability broker, manifest handling
-plugins/
-  manifest.json   pinned plugin tags, asset names and SHA-256
-packaging/        core manifest and the Inno Setup script
-scripts/          build, plugin fetch, core fetch, packaging, performance
-docs/             architecture, plugin, store, release, versioning, assets
-```
-
-## Security
-
-- Only RCGUI's own child process is ever stopped; in external-endpoint mode the app can do nothing but disconnect.
-- Plugin archives are verified twice: at fetch time against the lock file and the store index, and again when unpacked into `%APPDATA%\RCGUI\plugins\<id>\`. A hash mismatch is a hard failure, never a warning.
-- Builds and release assets contain no credentials, no tokens and no absolute developer paths; `.gitignore` and the packaging script both refuse to include local data.
-
-## License
-
-This repository does not declare a project license yet, so there is no legal grant to reuse it beyond what GitHub's terms and applicable law allow. Third-party components keep their own licenses, collected under `licenses/` in release artifacts — rclone, for instance, is MIT.
+本仓库尚未声明项目开源许可证，因此除 GitHub 服务条款与适用法律允许的范围外，暂不授予额外复用许可。随包分发的第三方组件保留其各自许可证，全部收录在发布包的 `licenses/` 目录中（例如 rclone 采用 MIT 许可证）。
