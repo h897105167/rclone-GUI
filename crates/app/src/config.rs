@@ -686,9 +686,7 @@ fn debug_log(msg: &str) {
         return;
     }
     let app_dir = if cfg!(windows) { "RCGUI" } else { "rcgui" };
-    let path = platform_config_base()
-        .join(app_dir)
-        .join("perm-debug.log");
+    let path = platform_config_base().join(app_dir).join("perm-debug.log");
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
@@ -1288,12 +1286,17 @@ mod tests {
 
     #[test]
     fn scope_separates_different_data_dirs() {
-        let a = scope_hash(std::path::Path::new(r"D:\qa\a"));
-        let b = scope_hash(std::path::Path::new(r"D:\qa\b"));
+        let (p1, p2, p1_alt) = if cfg!(windows) {
+            (r"D:\qa\a", r"D:\qa\b", r"d:\QA\a\")
+        } else {
+            ("/tmp/rcgui-qa/a", "/tmp/rcgui-qa/b", "/tmp/rcgui-qa/a/")
+        };
+        let a = scope_hash(std::path::Path::new(p1));
+        let b = scope_hash(std::path::Path::new(p2));
         assert_eq!(a.len(), 16);
         assert_ne!(a, b, "不同数据目录必须算出不同的隔离键");
-        // 大小写与结尾分隔符不该改变归属（同一个目录必须同键，否则单实例失效）。
-        let a2 = scope_hash(std::path::Path::new(r"d:\QA\a\"));
+        // 同目录的不同写法（Windows 含大小写、各平台含结尾分隔符）要聚成同一个键。
+        let a2 = scope_hash(std::path::Path::new(p1_alt));
         assert_eq!(a, a2, "同一目录的不同写法要聚成同一个键");
     }
 }

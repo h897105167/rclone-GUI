@@ -455,6 +455,13 @@ pub fn read_entry(data: &[u8], e: &ZipEntry) -> Result<Vec<u8>> {
 /// 路径安全校验：拒绝绝对路径、盘符、以及任何 `..` 上跳，
 /// 防止恶意 zip 覆盖插件目录之外的文件（zip slip）。
 pub fn safe_join(root: &Path, name: &str) -> Result<PathBuf> {
+    let b = name.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        bail!(
+            "{}",
+            rcgui_i18n::f("zip 包含非法路径（拒绝绝对路径）：{}", &[&(name)])
+        );
+    }
     let rel = Path::new(name);
     let mut out = root.to_path_buf();
     for comp in rel.components() {

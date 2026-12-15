@@ -730,7 +730,10 @@ impl RcguiConf {
                 ));
             }
             let p = std::path::Path::new(&s.path);
+            let bytes = s.path.as_bytes();
+            let has_drive = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
             if p.is_absolute()
+                || has_drive
                 || s.path.starts_with('/')
                 || s.path.starts_with('\\')
                 || p.components()

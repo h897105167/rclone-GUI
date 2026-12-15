@@ -393,6 +393,7 @@ enum Cmd {
     /// 用户取消重启：把复选框恢复成当前真实权限状态
     AdminCancel,
     /// 托盘图标注册失败：把原因告知用户（不能静默）
+    #[allow(dead_code)]
     TrayFailed(String),
     /// 窗口从后台回到前台：立即对齐一次状态（不等下一次轮询）
     Foregrounded,
