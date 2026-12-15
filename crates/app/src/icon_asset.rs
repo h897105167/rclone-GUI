@@ -15,90 +15,152 @@
 // 所以对 bin 目标来说 `.ico` 那几个函数「没人调用」，但删掉构建就断——不是死代码。
 #![allow(dead_code)]
 
+/// 线性混合两个归一化 RGB 颜色（`t ∈ [0, 1]`）。
+fn mix_rgb(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
+}
+
+/// 将不透明前景色按透明度 `alpha` 叠加到背景色上。
+fn blend_over(dst: [f32; 3], src: [f32; 3], alpha: f32) -> [f32; 3] {
+    mix_rgb(dst, src, alpha.clamp(0.0, 1.0))
+}
+
+/// 圆角矩形的有向距离场（负值在内部，正值在外部）。
+fn sd_rounded_box(px: f32, py: f32, cx: f32, cy: f32, hx: f32, hy: f32, r: f32) -> f32 {
+    let qx = (px - cx).abs() - (hx - r);
+    let qy = (py - cy).abs() - (hy - r);
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+}
+
+/// 圆的有向距离场（负值在内部，正值在外部）。
+fn sd_circle(px: f32, py: f32, cx: f32, cy: f32, r: f32) -> f32 {
+    (px - cx).hypot(py - cy) - r
+}
+
+/// 在归一化 `0..100` 坐标系下采样「云窗界面」图标单点颜色。
+fn sample_icon(u: f32, v: f32, accent: [u8; 3]) -> [f32; 4] {
+    let sd_bg = sd_rounded_box(u, v, 50.0, 50.0, 47.0, 47.0, 23.0);
+    if sd_bg > 0.0 {
+        return [0.0, 0.0, 0.0, 0.0];
+    }
+
+    let base = [
+        accent[0] as f32 / 255.0,
+        accent[1] as f32 / 255.0,
+        accent[2] as f32 / 255.0,
+    ];
+    let hi = mix_rgb(base, [1.0, 1.0, 1.0], 0.16);
+    let lo = mix_rgb(base, [0.04, 0.08, 0.18], 0.58);
+    let mid = mix_rgb(base, lo, 0.12);
+    let bar_hi = mix_rgb(base, [1.0, 1.0, 1.0], 0.34);
+
+    // 对角三段柔和渐变，让不同强调色都有层次感
+    let t = ((u + v) / 200.0).clamp(0.0, 1.0);
+    let mut col = if t < 0.52 {
+        mix_rgb(hi, mid, t / 0.52)
+    } else {
+        mix_rgb(mid, lo, (t - 0.52) / 0.48)
+    };
+
+    // 顶部柔和内高光描边
+    if sd_bg >= -1.8 {
+        let rim = 0.25 * (1.0 - t * 0.6);
+        col = blend_over(col, [1.0, 1.0, 1.0], rim);
+    }
+
+    // 后层：纯白云朵（三圆 + 底部桥接，与 AppMark 和 brand.svg 同构）
+    let sd_cloud = sd_circle(u, v, 32.5, 45.5, 14.5)
+        .min(sd_circle(u, v, 52.0, 35.0, 19.0))
+        .min(sd_circle(u, v, 68.5, 46.5, 13.5))
+        .min(sd_rounded_box(u, v, 50.5, 51.5, 18.0, 8.5, 0.5));
+    if sd_cloud <= 0.0 {
+        let ct = ((v - 16.0) / 44.0).clamp(0.0, 1.0);
+        let cloud_col = mix_rgb([1.0, 1.0, 1.0], [0.93, 0.96, 1.0], ct);
+        col = blend_over(col, cloud_col, 0.97);
+    }
+
+    // 窗口卡片投影，拉开云朵与原生窗口的层次
+    let sd_sh = sd_rounded_box(u, v, 50.0, 65.5, 27.5, 18.5, 8.5);
+    if sd_sh < 5.5 {
+        let k = 1.0 - (sd_sh.max(0.0) / 5.5).clamp(0.0, 1.0);
+        col = blend_over(col, [0.03, 0.06, 0.12], k * k * 0.34);
+    }
+
+    // 前层：深色原生窗口卡片（含标题栏、状态点与双传输条）
+    let sd_win = sd_rounded_box(u, v, 50.0, 63.0, 27.5, 18.5, 8.5);
+    if sd_win <= 0.0 {
+        let wt = ((v - 44.5) / 37.0).clamp(0.0, 1.0);
+        let mut win_col = mix_rgb([0.094, 0.133, 0.212], [0.047, 0.075, 0.133], wt);
+        if v < 56.2 {
+            win_col = mix_rgb(win_col, [0.145, 0.200, 0.302], 0.55);
+        }
+        col = win_col;
+        if sd_win >= -1.4 {
+            col = blend_over(col, [1.0, 1.0, 1.0], 0.20);
+        }
+        if (55.6..=56.6).contains(&v) && sd_win < -1.4 {
+            col = blend_over(col, [1.0, 1.0, 1.0], 0.08);
+        }
+        if sd_circle(u, v, 30.8, 50.8, 2.35) <= 0.0 {
+            col = bar_hi;
+        } else if sd_circle(u, v, 37.8, 50.8, 2.35) <= 0.0 {
+            col = [0.40, 0.46, 0.56];
+        }
+        if sd_rounded_box(u, v, 50.0, 63.2, 20.5, 2.75, 2.75) <= 0.0 {
+            col = bar_hi;
+        }
+        if sd_rounded_box(u, v, 43.0, 72.5, 13.5, 2.5, 2.5) <= 0.0 {
+            col = [0.58, 0.64, 0.72];
+        }
+    }
+
+    [col[0], col[1], col[2], 1.0]
+}
+
 /// 画一张 `size × size` 的 RGBA 图标，行序自上而下。
 ///
-/// 造型与 Slint 里的 `AppMark` 保持一致：圆角方块底 + 白色云 + 云内的终端窗口。
+/// 造型与 Slint 里的 `AppMark` 及 `docs/assets/brand.svg` 保持一致：
+/// 强调色渐变圆角方块 + 白色云朵 + 深色原生窗口卡片（含状态点与传输条），
+/// 使用 4×4 超采样抗锯齿，保证 16px 托盘到 128px 大图标边缘都平滑清晰。
 /// `size` 为 0 时返回空表；任意正尺寸都能画（16 到 256 都试过）。
 pub fn make_icon_rgba(size: usize, accent: [u8; 3]) -> Vec<u8> {
+    if size == 0 {
+        return Vec::new();
+    }
     let mut buf = vec![0u8; size * size * 4];
-    let s = size as f32;
-    let radius = s * 0.24; // 与 AppMark 的 border-radius 一致
-    let (ar, ag, ab) = (accent[0], accent[1], accent[2]);
-
-    // 圆角方块内部判定：四个角按圆角半径切掉
-    let in_rounded_rect = |x: f32, y: f32| -> bool {
-        let (cx, cy) = (x.clamp(radius, s - radius), y.clamp(radius, s - radius));
-        let dx = x - cx;
-        let dy = y - cy;
-        dx * dx + dy * dy <= radius * radius
-            || (x >= radius && x <= s - radius)
-            || (y >= radius && y <= s - radius)
-    };
-
-    // 三个圆的并集构成云（与 AppMark 的几何比例一致）
-    let circle = |x: f32, y: f32, cx: f32, cy: f32, r: f32| -> bool {
-        let dx = x - cx;
-        let dy = y - cy;
-        dx * dx + dy * dy <= r * r
-    };
-    let in_cloud = |x: f32, y: f32| -> bool {
-        // 左圆
-        circle(x, y, s * 0.35, s * 0.53, s * 0.21)
-            // 右大圆
-            || circle(x, y, s * 0.63, s * 0.45, s * 0.25)
-            // 底部横条：用矩形近似（原 Slint 版本是圆角条）
-            || (x >= s * 0.14 && x <= s * 0.88 && y >= s * 0.52 && y <= s * 0.74)
-    };
-    // 云内终端窗口（主色挖空）
-    let in_terminal = |x: f32, y: f32| -> bool {
-        let (x0, y0) = (s * 0.30, s * 0.44);
-        let (w, h) = (s * 0.46, s * 0.34);
-        let r = s * 0.07;
-        if x < x0 || x > x0 + w || y < y0 || y > y0 + h {
-            return false;
-        }
-        let (cx, cy) = (x.clamp(x0 + r, x0 + w - r), y.clamp(y0 + r, y0 + h - r));
-        let dx = x - cx;
-        let dy = y - cy;
-        dx * dx + dy * dy <= r * r
-            || (x >= x0 + r && x <= x0 + w - r)
-            || (y >= y0 + r && y <= y0 + h - r)
-    };
-    // 终端里的 ">_"：用斜线 + 横线近似，小尺寸下也能看出是命令行
-    let in_chevron = |x: f32, y: f32| -> bool {
-        let (bx, by) = (s * 0.355, s * 0.585); // 尖角位置
-                                               // 上斜边：从左上到尖角
-        let up = (y >= by - s * 0.075 && y <= by) && (x - (bx - (by - y) * 0.9)).abs() <= s * 0.035;
-        // 下斜边：从尖角到左下
-        let dn = (y >= by && y <= by + s * 0.075) && (x - (bx - (y - by) * 0.9)).abs() <= s * 0.035;
-        up || dn
-    };
-    let in_underscore = |x: f32, y: f32| -> bool {
-        x >= s * 0.53 && x <= s * 0.67 && y >= s * 0.645 && y <= s * 0.685
-    };
+    let inv_s = 100.0 / size as f32;
+    let offsets = [0.125f32, 0.375, 0.625, 0.875];
 
     for y in 0..size {
         for x in 0..size {
-            let (fx, fy) = (x as f32, y as f32);
-            let i = (y * size + x) * 4;
-            if !in_rounded_rect(fx, fy) {
-                continue; // 方块外保持透明
-            }
-            let (r, g, b) = if in_terminal(fx, fy) {
-                if in_chevron(fx, fy) || in_underscore(fx, fy) {
-                    (255, 255, 255)
-                } else {
-                    (ar, ag, ab) // 终端底色 = 主色
+            let mut sr = 0.0f32;
+            let mut sg = 0.0f32;
+            let mut sb = 0.0f32;
+            let mut sa = 0.0f32;
+
+            for oy in offsets {
+                let v = (y as f32 + oy) * inv_s;
+                for ox in offsets {
+                    let u = (x as f32 + ox) * inv_s;
+                    let s = sample_icon(u, v, accent);
+                    sr += s[0] * s[3];
+                    sg += s[1] * s[3];
+                    sb += s[2] * s[3];
+                    sa += s[3];
                 }
-            } else if in_cloud(fx, fy) {
-                (255, 255, 255)
-            } else {
-                (ar, ag, ab)
-            };
-            buf[i] = r;
-            buf[i + 1] = g;
-            buf[i + 2] = b;
-            buf[i + 3] = 255;
+            }
+
+            if sa > 0.0 {
+                let i = (y * size + x) * 4;
+                buf[i] = ((sr / sa) * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                buf[i + 1] = ((sg / sa) * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                buf[i + 2] = ((sb / sa) * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                buf[i + 3] = ((sa / 16.0) * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+            }
         }
     }
     buf
@@ -245,12 +307,24 @@ mod tests {
     /// 任意尺寸都要能画（托盘 32 / 任务栏 64 / 小图标 16）。
     #[test]
     fn icon_generates_at_multiple_sizes() {
+        assert!(make_icon_rgba(0, BLUE).is_empty());
         for size in [16usize, 32, 64] {
             let rgba = make_icon_rgba(size, BLUE);
             assert_eq!(rgba.len(), size * size * 4);
             let opaque = rgba.chunks_exact(4).filter(|p| p[3] == 255).count();
             assert!(opaque > 0, "{size}px 图标不能是空白的");
         }
+    }
+
+    /// 圆角边缘应包含抗锯齿过渡像素，避免硬边锯齿。
+    #[test]
+    fn icon_edges_are_antialiased() {
+        let rgba = make_icon_rgba(64, BLUE);
+        let semi = rgba
+            .chunks_exact(4)
+            .filter(|p| p[3] > 0 && p[3] < 255)
+            .count();
+        assert!(semi > 0, "64px 图标圆角边缘应有半透明抗锯齿像素");
     }
 
     /// DIB 头部字段必须是图标规范要的那一组，否则系统会当成别的位图。
