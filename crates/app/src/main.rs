@@ -5665,11 +5665,18 @@ async fn backend_main(ctx: Arc<Ctx>, ui: Weak<MainWindow>, rx: &mut mpsc::Unboun
 
     // 1.4) 插件自启动：按插件声明的 `plugin_setting.on_start` 让它自己决定做什么。
     //
-    // 默认配置下没有任何插件会被释放到 enabled=true 之外的状态，因此这里通常什么都不做；
-    // 具体「要不要拉起 rclone」由插件在 wasm 里判断并操作宿主能力，宿主不解释语义。
-    if !ready {
-        plugins::autostart(&ctx, &ui).await;
-    }
+    // 两种启动状态都要走到这里，但语义不同（判定在 `plugins::autostart` 里）：
+    // - `ready == false`（离线 / 内核没连上）：保持老行为，所有已启用且有面板的插件
+    //   都收到一次 `autostart`，插件可以顺手拉起它管理的 rclone 并回 `body.rc`，
+    //   由宿主去连接；
+    // - `ready == true`（托管内核这次已经连上）：只唤醒在 `plugin_setting.on_start`
+    //   里**明确写了** `autostart` 的插件（例如 teldrive 的「随软件启停」），其余
+    //   面板插件不唤醒；这些插件的回包也不允许改写 `cfg.rclone.*` 或触发重连——
+    //   端点已经连好，一条插件的回包不该把用户正在用的连接换掉。
+    //
+    // 以前这里套着 `if !ready`：默认托管内核一连上，声明了自启动的插件就再也收不到
+    // 这次调用，「随软件启停」在正常启动路径上等于没生效。
+    plugins::autostart(&ctx, &ui, ready).await;
 
     // 1.45) 远程归属：旧配置里属于某个插件的远程，登记进归属表。之后就算插件被
     //       停用或卸载，这些远程也认得出来路，不会退化成普通 DAV 去读写用户的数据。
