@@ -4,13 +4,13 @@
 
 # RCGUI
 
-### Native, Lightweight Windows Desktop Frontend for [rclone](https://rclone.org/)
+### Native, Lightweight Cross-Platform Desktop Frontend for [rclone](https://rclone.org/)
 
-**Written in Rust + [Slint](https://slint.dev) · No WebView · Managed Core & WASI Plugins**
+**Windows & Linux (x64) · Rust + [Slint](https://slint.dev) · No WebView · Managed Core & WASI Plugins**
 
 [![Release](https://img.shields.io/github/v/release/h897105167/rclone_gui_windows?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone_gui_windows/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone_gui_windows/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone_gui_windows/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone_gui_windows/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
 [![Downloads](https://img.shields.io/github/downloads/h897105167/rclone_gui_windows/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone_gui_windows/releases)
@@ -37,7 +37,7 @@
 **RCGUI** is a native Windows 10 / 11 desktop front end for [rclone](https://rclone.org/), built with **Rust** and **[Slint](https://slint.dev)**. There is no embedded browser or WebView: the UI is rendered natively and communicates with rclone over rclone's own RC API.
 
 > [!NOTE]
-> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** (current tree version: **0.3.9**; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
+> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** (current tree version: **0.4.0**, adding native Linux x64 `.tar.gz` and `.deb` packages; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
 
 > 💡 **Design Highlights**:
 > - **Native UI, Zero WebView**: Rust + Slint rendering with light/dark themes, 4 accent colors, and unified anti-aliased app/tray/titlebar iconography;
@@ -170,16 +170,18 @@ docs/             Architecture, plugin spec, store static site, versioning, and 
 
 ## 🚀 Download & Install
 
-Get the latest Windows x64 builds from **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)**:
+Get the latest Windows & Linux x64 builds from **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)**:
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer** | `RCGUI-<version>-windows-x64-setup.exe` | Per-user install to `%LOCALAPPDATA%\Programs\RCGUI` (no elevation required); user data lives in `%APPDATA%\RCGUI` and is preserved across upgrades/uninstalls |
-| **Portable** | `RCGUI-<version>-windows-x64-portable.zip` | Unzip and place an empty `portable` file beside `rclone-gui.exe` to store all data in a local `data\` folder |
-| **Checksums** | `SHA256SUMS` | SHA-256 digests for every release asset |
+| **Windows Installer** | `RCGUI-<version>-windows-x64-setup.exe` | Per-user install to `%LOCALAPPDATA%\Programs\RCGUI`; user data in `%APPDATA%\RCGUI` is preserved across upgrades/uninstalls |
+| **Windows Portable** | `RCGUI-<version>-windows-x64-portable.zip` | Unzip and place an empty `portable` file beside `rclone-gui.exe` to store data in a local `data\` folder |
+| **Linux Debian/Ubuntu (.deb)** | `RCGUI-<version>-linux-x64.deb` | Install via `sudo apt install ./RCGUI-<version>-linux-x64.deb`; stores user data in `~/.config/rcgui` |
+| **Linux Portable (.tar.gz)** | `RCGUI-<version>-linux-x64-portable.tar.gz` | Extract and run on X11 or Wayland (no WebView/GTK required); includes `install-desktop.sh` |
+| **Checksums** | `SHA256SUMS` | SHA-256 digests for every Windows & Linux release asset |
 
 > [!TIP]
-> Releases bundle the enhanced **[gulp79/rclone-extra](https://github.com/gulp79/rclone-extra)** (`v1.76.0-extra`) core by default (adding backends such as `alist`, `alldebrid`, `teldrive`, and `terabox`), with provenance recorded in `core\.fetched.json` and third-party licenses in `licenses\`. Install [WinFsp](https://winfsp.dev/) if you use the Mounts page.
+> Releases bundle the enhanced **[gulp79/rclone-extra](https://github.com/gulp79/rclone-extra)** (`v1.76.0-extra`) core by default (adding backends such as `alist`, `alldebrid`, `teldrive`, and `terabox`), with provenance recorded in `core/.fetched.json` and third-party licenses in `licenses/`. For mounts, install [WinFsp](https://winfsp.dev/) on Windows or `fuse3` on Linux.
 
 ---
 

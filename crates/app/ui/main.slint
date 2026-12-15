@@ -681,11 +681,45 @@ export global MaintenanceG {
 
 // ---------------- 通用组件 ----------------
 
-// MDL2 图标字体（Windows 10+ 自带），避免 emoji 字形缺失
+// MDL2 图标组件：Windows 走系统自带 Segoe MDL2 Assets；Linux 等非 Windows 平台
+// 映射到通用 BMP Unicode 符号，避免私用区码点变成缺字方框。
 component MdlIcon inherits Text {
     in property <string> glyph;
-    text: glyph;
-    font-family: "Segoe MDL2 Assets";
+    text: ThemeG.use-mdl2 ? root.glyph :
+        root.glyph == "\u{E70D}" ? "▾" :
+        root.glyph == "\u{E70E}" ? "▴" :
+        root.glyph == "\u{E70F}" ? "✎" :
+        root.glyph == "\u{E711}" ? "✕" :
+        root.glyph == "\u{E713}" ? "⚙" :
+        root.glyph == "\u{E71B}" ? "⛓" :
+        root.glyph == "\u{E72B}" ? "←" :
+        root.glyph == "\u{E72C}" ? "↻" :
+        root.glyph == "\u{E739}" ? "☐" :
+        root.glyph == "\u{E73A}" ? "☑" :
+        root.glyph == "\u{E73E}" ? "✓" :
+        root.glyph == "\u{E74A}" ? "↑" :
+        root.glyph == "\u{E74D}" ? "⌫" :
+        root.glyph == "\u{E753}" ? "☁" :
+        root.glyph == "\u{E76C}" ? "›" :
+        root.glyph == "\u{E80F}" ? "⌂" :
+        root.glyph == "\u{E838}" ? "▸" :
+        root.glyph == "\u{E895}" ? "⇄" :
+        root.glyph == "\u{E896}" ? "↓" :
+        root.glyph == "\u{E898}" ? "↑" :
+        root.glyph == "\u{E8A5}" ? "▤" :
+        root.glyph == "\u{E8AC}" ? "✎" :
+        root.glyph == "\u{E8B7}" ? "◰" :
+        root.glyph == "\u{E8BB}" ? "✕" :
+        root.glyph == "\u{E8C8}" ? "⧉" :
+        root.glyph == "\u{E8CB}" ? "⇅" :
+        root.glyph == "\u{E8CE}" ? "⛁" :
+        root.glyph == "\u{E909}" ? "◎" :
+        root.glyph == "\u{E921}" ? "─" :
+        root.glyph == "\u{E922}" ? "□" :
+        root.glyph == "\u{E923}" ? "❐" :
+        root.glyph == "\u{EA86}" ? "❖" :
+        root.glyph;
+    font-family: ThemeG.use-mdl2 ? "Segoe MDL2 Assets" : "";
     font-size: 16px;
     color: ThemeG.text-dim;
     horizontal-alignment: center;
@@ -1701,17 +1735,14 @@ component LocalPane inherits Rectangle {
                             height: 38px;
                             background: (LocalG.multi && LocalG.checked[i]) ? ThemeG.accent-soft : (LocalG.sel == i ? ThemeG.accent-soft : (lta.has-hover ? ThemeG.hover : transparent));
                             // 多选勾选框：只做视觉，真正的状态在 LocalG.checked
-                            if LocalG.multi : Text {
+                            if LocalG.multi : MdlIcon {
                                 x: 6px;
                                 y: 9px;
                                 width: 20px;
                                 height: 20px;
-                                text: LocalG.checked[i] ? "\u{E73A}" : "\u{E739}";
-                                font-family: "Segoe MDL2 Assets";
+                                glyph: LocalG.checked[i] ? "\u{E73A}" : "\u{E739}";
                                 font-size: 14px;
                                 color: LocalG.checked[i] ? ThemeG.accent : ThemeG.text-dim;
-                                vertical-alignment: center;
-                                horizontal-alignment: center;
                             }
                             MdlIcon {
                                 x: LocalG.multi ? 28px : 8px;
@@ -2423,16 +2454,13 @@ component FilesView inherits Rectangle {
                             border-color: ThemeG.accent;
                             background: (FilesG.multi && FilesG.checked[i]) ? ThemeG.accent-soft : (FilesG.sel == i ? ThemeG.accent-soft : (ta.has-hover ? ThemeG.hover : transparent));
                             // 多选模式：左侧勾选框（MDL2 E739 空框 / E73A 勾选）
-                            if FilesG.multi : Text {
+                            if FilesG.multi : MdlIcon {
                                 x: 4px;
                                 width: 20px;
                                 height: parent.height;
-                                text: FilesG.checked[i] ? "\u{E73A}" : "\u{E739}";
-                                font-family: "Segoe MDL2 Assets";
+                                glyph: FilesG.checked[i] ? "\u{E73A}" : "\u{E739}";
                                 font-size: 14px;
                                 color: FilesG.checked[i] ? ThemeG.accent : ThemeG.text-dim;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
                             }
                             // 名称/大小/时间与本机窗格同款：绝对定位 + 名称列 max(0px,…)
                             // 压缩（elide），大小与时间列锚在右侧。原先的 HorizontalLayout
@@ -5214,13 +5242,10 @@ component PluginsView inherits Rectangle {
                                                             height: 26px;
                                                             border-radius: ThemeG.radius-s;
                                                             background: hta2.has-hover ? ThemeG.hover : ThemeG.panel-2;
-                                                            Text {
-                                                                text: "\u{E70D}";
-                                                                font-family: "Segoe MDL2 Assets";
+                                                            MdlIcon {
+                                                                glyph: "\u{E70D}";
                                                                 font-size: 12px;
                                                                 color: ThemeG.text-dim;
-                                                                horizontal-alignment: center;
-                                                                vertical-alignment: center;
                                                             }
                                                             hta2 := TouchArea {
                                                                 mouse-cursor: pointer;
@@ -6475,13 +6500,10 @@ component WinBtn inherits Rectangle {
     accessible-label: root.a11y-label;
     accessible-action-default => { ta.clicked(); }
     forward-focus: fscope;
-    Text {
-        text: root.glyph;
-        font-family: "Segoe MDL2 Assets";
+    MdlIcon {
+        glyph: root.glyph;
         font-size: 10px;
         color: ta.has-hover && root.danger ? white : ThemeG.text-dim;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
     // 键盘走到这里时给个看得见的落点；Tab 到窗口按钮上并不常见，但不能没有反馈。
     if fscope.has-focus : Rectangle {
@@ -7021,7 +7043,7 @@ export component MainWindow inherits Window {
                                     padding-left: 11px;
                                     padding-right: 11px;
                                     spacing: 6px;
-                                    Text { text: "\u{E895}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: ThemeG.accent; vertical-alignment: center; }
+                                    MdlIcon { glyph: "\u{E895}"; font-size: 12px; color: ThemeG.accent; vertical-alignment: center; }
                                     Text { text: DashboardG.speed; font-size: 12px; font-weight: 600; color: ThemeG.accent; vertical-alignment: center; overflow: elide; }
                                 }
                             }

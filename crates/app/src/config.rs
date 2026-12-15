@@ -537,18 +537,44 @@ fn override_dir(raw: Option<&str>) -> Option<PathBuf> {
     })
 }
 
+/// 平台默认用户配置根目录：Windows 取 `%APPDATA%`，Linux 取 `$XDG_CONFIG_HOME` 或 `~/.config`。
+fn platform_config_base() -> PathBuf {
+    #[cfg(windows)]
+    {
+        let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
+        long_path(&PathBuf::from(appdata))
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+            let trimmed = xdg.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let trimmed = home.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join(".config");
+            }
+        }
+        PathBuf::from(".")
+    }
+}
+
 /// 应用数据根目录。
 ///
 /// - `RCGUI_DATA_DIR` 有值：就是它（见 [`data_dir_override`]），不迁移、不猜。
-/// - 便携模式（exe 旁边有 `portable` 文件）：`exe目录\data`
-/// - 否则：`%APPDATA%\RCGUI`，并在首次启动时从旧目录 `%APPDATA%\rclone-gui` **复制**迁移。
+/// - 便携模式（exe 旁边有 `portable` 文件）：`exe目录/data`
+/// - 否则：Windows 下为 `%APPDATA%\RCGUI`（首次从 `rclone-gui` 复制迁移），
+///   Linux 下为 `$XDG_CONFIG_HOME/rcgui`（默认 `~/.config/rcgui`）。
 ///
 /// 迁移原则（指南 §4）：复制而不是移动，旧目录**不删除、不修改**，随时可回滚；
 /// 迁移失败则继续使用旧目录，绝不因为换目录导致用户数据「消失」。
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = data_dir_override() {
         // 验收目录通常事先不存在，这里建出来；权限自愈沿用同一套逻辑，
-        // 但只对这一个目录生效，不碰 %APPDATA%。
+        // 但只对这一个目录生效，不碰默认配置根目录。
         let _ = std::fs::create_dir_all(&dir);
         ensure_user_can_write_once(&dir);
         return dir;
@@ -561,19 +587,10 @@ pub fn data_dir() -> PathBuf {
             return dir.join("data");
         }
     }
-    let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
-    // 展开可能的 8.3 短名（ADMINI~1 → Administrator），保证目录名与提示都正确
-    let appdata = long_path(&PathBuf::from(appdata));
-    let dir = resolve_data_dir(appdata.join("RCGUI"), appdata.join("rclone-gui"));
-    // 确保本机用户对数据目录有写权限。
-    //
-    // 背景：如果程序曾以管理员身份运行过，它创建的目录 owner 会是
-    // `BUILTIN\Administrators`，ACL 里往往只有 SYSTEM / Administrators / Local Account，
-    // 没有普通用户或 Users 组的显式 ACE。用户之后以普通权限启动时，
-    // 令牌里的 Administrators 是「仅用于拒绝」，于是任何写入都报
-    // `拒绝访问 (os error 5)` —— 现象像配置错误，实则是目录权限。
-    //
-    // 只在「确实缺 Users 权限」时执行，避免每次取数据目录都去 spawn icacls。
+    let base = platform_config_base();
+    let app_dir = if cfg!(windows) { "RCGUI" } else { "rcgui" };
+    let dir = resolve_data_dir(base.join(app_dir), base.join("rclone-gui"));
+    // 确保本机用户对数据目录有写权限（Windows ACL 自愈；Linux 下直接跳过）。
     ensure_user_can_write_once(&dir);
     dir
 }
@@ -668,9 +685,9 @@ fn debug_log(msg: &str) {
     if std::env::var("RCGUI_DEBUG_PERM").is_err() {
         return;
     }
-    let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
-    let path = std::path::PathBuf::from(base)
-        .join("RCGUI")
+    let app_dir = if cfg!(windows) { "RCGUI" } else { "rcgui" };
+    let path = platform_config_base()
+        .join(app_dir)
         .join("perm-debug.log");
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -692,6 +709,7 @@ fn debug_log(msg: &str) {
 /// ⚠️ 关键坑：**`icacls` 的退出码不可靠**。带 `/C` 时它「继续处理剩余文件」，
 /// 即使某个路径报「拒绝访问」也仍然返回 0。因此必须检查输出里是否出现失败字样，
 /// 不能只看 `status.success()`。这一条曾经让自愈逻辑「看起来成功、实际没生效」。
+#[cfg(windows)]
 fn ensure_user_can_write(dir: &std::path::Path, quiet: bool) -> bool {
     if !dir.exists() {
         return false;
@@ -728,10 +746,16 @@ fn ensure_user_can_write(dir: &std::path::Path, quiet: bool) -> bool {
     }
 }
 
+#[cfg(not(windows))]
+fn ensure_user_can_write(dir: &std::path::Path, _quiet: bool) -> bool {
+    dir.exists()
+}
+
 /// 把 8.3 短名（如 `ADMINI~1`）解析成真实长路径。
 ///
 /// `APPDATA` / `TEMP` 这类环境变量在某些会话里是短名形式，拼出来的路径
 /// 人类看不懂，传给资源管理器也可能打不开。`canonicalize` 会展开短名。
+#[allow(dead_code)]
 fn long_path(p: &std::path::Path) -> PathBuf {
     match std::fs::canonicalize(p) {
         Ok(c) => {
@@ -909,6 +933,7 @@ pub fn repair_data_dir_permissions() -> Result<(), String> {
 }
 
 /// 给 `std::process::Command` 加「不弹黑框」的 Windows 扩展。
+#[allow(dead_code)]
 trait NoWindowExt {
     fn creation_flags_no_window(&mut self) -> &mut Self;
 }

@@ -868,12 +868,14 @@ fn set_history(ui: &Weak<MainWindow>, history: &[String]) {
     });
 }
 
+#[cfg(windows)]
 fn reg_dword(path: &str, name: &str) -> Option<u32> {
     use winreg::enums::HKEY_CURRENT_USER;
     let hk = winreg::RegKey::predef(HKEY_CURRENT_USER);
     hk.open_subkey(path).ok()?.get_value::<u32, _>(name).ok()
 }
 
+#[cfg(windows)]
 fn apps_use_light() -> bool {
     reg_dword(
         r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -881,6 +883,30 @@ fn apps_use_light() -> bool {
     )
     .map(|v| v == 1)
     .unwrap_or(true)
+}
+
+#[cfg(not(windows))]
+fn apps_use_light() -> bool {
+    if let Ok(theme) = std::env::var("GTK_THEME") {
+        if theme.to_ascii_lowercase().contains("dark") {
+            return false;
+        }
+    }
+    if let Ok(out) = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+    {
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
+            if s.contains("prefer-dark") {
+                return false;
+            }
+            if s.contains("prefer-light") || s.contains("default") {
+                return true;
+            }
+        }
+    }
+    true
 }
 
 fn apply_theme(ui: &MainWindow, mode: u8) {
@@ -892,6 +918,7 @@ fn apply_theme(ui: &MainWindow, mode: u8) {
     ui.global::<ThemeG>().set_dark(dark);
 }
 
+#[cfg(windows)]
 fn get_autostart() -> bool {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE};
     let hk = winreg::RegKey::predef(HKEY_CURRENT_USER);
@@ -905,6 +932,27 @@ fn get_autostart() -> bool {
     .unwrap_or(false)
 }
 
+#[cfg(not(windows))]
+fn linux_autostart_file() -> Option<std::path::PathBuf> {
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".config"))
+        })?;
+    Some(base.join("autostart").join("rcgui.desktop"))
+}
+
+#[cfg(not(windows))]
+fn get_autostart() -> bool {
+    linux_autostart_file().map(|p| p.exists()).unwrap_or(false)
+}
+
+#[cfg(windows)]
 fn set_autostart(on: bool, silent: bool) {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE};
     let hk = winreg::RegKey::predef(HKEY_CURRENT_USER);
@@ -928,6 +976,31 @@ fn set_autostart(on: bool, silent: bool) {
     }
 }
 
+#[cfg(not(windows))]
+fn set_autostart(on: bool, silent: bool) {
+    let Some(path) = linux_autostart_file() else {
+        return;
+    };
+    if on {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let exec = if silent {
+                format!("\"{}\" --silent", exe.display())
+            } else {
+                format!("\"{}\"", exe.display())
+            };
+            let desktop = format!(
+                "[Desktop Entry]\nType=Application\nName=RCGUI\nExec={exec}\nIcon=rcgui\nX-GNOME-Autostart-enabled=true\n"
+            );
+            let _ = std::fs::write(&path, desktop);
+        }
+    } else {
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
 fn clipboard_copy(text: &str) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
         let _ = cb.set_text(text.to_string());
@@ -946,6 +1019,7 @@ fn fmt_bytes(n: f64) -> String {
     format!("{v:.1} PB")
 }
 
+#[cfg(windows)]
 fn winfsp_installed() -> (bool, String) {
     let paths = [
         r"C:\Program Files (x86)\WinFsp\bin",
@@ -960,6 +1034,27 @@ fn winfsp_installed() -> (bool, String) {
         false,
         rcgui_i18n::t(
             "未检测到 WinFsp。挂载功能需要安装 WinFsp：https://winfsp.dev/rel/ 安装后重启本程序。",
+        )
+        .into(),
+    )
+}
+
+#[cfg(not(windows))]
+fn winfsp_installed() -> (bool, String) {
+    let has_dev = Path::new("/dev/fuse").exists();
+    let has_bin = std::env::var_os("PATH")
+        .map(|paths| {
+            std::env::split_paths(&paths)
+                .any(|d| d.join("fusermount3").exists() || d.join("fusermount").exists())
+        })
+        .unwrap_or(false);
+    if has_dev && has_bin {
+        return (true, String::new());
+    }
+    (
+        false,
+        rcgui_i18n::t(
+            "未检测到 FUSE（/dev/fuse 或 fusermount3/fusermount），挂载功能需要先安装 fuse3。",
         )
         .into(),
     )
@@ -1026,6 +1121,21 @@ const WINGET_ERR_UPDATE_NOT_APPLICABLE: i32 = -1_978_335_189;
 /// 镜像源只拼 `--source <设置页里填的源名>`：源地址是用户自己 `winget source add` 注册的，
 /// 程序不内置、也不替用户改 winget 配置。源名留空时直接报错，不悄悄回落官方源
 /// ——那会让人以为走了镜像。
+#[cfg(not(windows))]
+async fn install_winfsp(ui: &Weak<MainWindow>, _mirror: bool, _mirror_source: String) {
+    let _ = (tail_line, WINGET_ERR_UPDATE_NOT_APPLICABLE);
+    winfsp_banner(
+        ui,
+        false,
+        Some(rcgui_i18n::t(
+            "Linux 请通过发行版包管理器安装 fuse3（如 sudo apt install fuse3）",
+        )),
+        None,
+    );
+    toast(ui, 2, rcgui_i18n::t("Linux 请通过系统包管理器安装 fuse3"));
+}
+
+#[cfg(windows)]
 async fn install_winfsp(ui: &Weak<MainWindow>, mirror: bool, mirror_source: String) {
     let src = mirror_source.trim();
     if mirror && src.is_empty() {
@@ -4013,6 +4123,7 @@ const BACKEND_THREAD_STACK: usize = 16 * 1024 * 1024;
 /// 用 `GetUserDefaultUILanguage` 而不是 `sys_locale`：前者就是 Windows 自己
 /// 判定的「用户界面语言」，与资源管理器显示的一致；返回值低 10 位是主语言 ID，
 /// `0x04` 即 LANG_CHINESE（不区分简繁）。
+#[cfg(windows)]
 fn system_lang() -> rcgui_i18n::Lang {
     use windows::Win32::Globalization::GetUserDefaultUILanguage;
     // SAFETY: 无参数、无副作用的查询；返回值是 LANGID，失败时同样是合法数字。
@@ -4022,6 +4133,22 @@ fn system_lang() -> rcgui_i18n::Lang {
     } else {
         rcgui_i18n::Lang::En
     }
+}
+
+#[cfg(not(windows))]
+fn system_lang() -> rcgui_i18n::Lang {
+    for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                if trimmed.to_ascii_lowercase().starts_with("zh") {
+                    return rcgui_i18n::Lang::Zh;
+                }
+                return rcgui_i18n::Lang::En;
+            }
+        }
+    }
+    rcgui_i18n::Lang::En
 }
 
 /// 设置里的语言标签 → 实际生效的语言（`system` / 空串 / 脏值都走系统检测）。
@@ -4154,6 +4281,7 @@ fn main() {
     // 当前跑的是哪一版：排查时出现过「看到旧窗口，以为新构建没生效」的情况
     // （旧 exe 还在跑，唤起的其实是旧实例）。
     ui.set_window_label(format!("RCGUI {}", env!("CARGO_PKG_VERSION")).into());
+    ui.global::<ThemeG>().set_use_mdl2(cfg!(windows));
     apply_slint_language(lang);
     apply_theme(&ui, cfg.theme_mode);
     ui.global::<SettingsG>()
@@ -4575,7 +4703,15 @@ fn set_window_icon(ui: &MainWindow, cfg: &crate::config::AppConfig) {
     }
     #[cfg(not(windows))]
     {
-        let _ = (ui, cfg);
+        use slint::winit_030::winit::window::Icon;
+        use slint::winit_030::WinitWindowAccessor;
+        let accent = accent_rgb(cfg);
+        let rgba = make_icon_rgba(64, accent);
+        if let Ok(icon) = Icon::from_rgba(rgba, 64, 64) {
+            let _ = ui.window().with_winit_window(|w| {
+                w.set_window_icon(Some(icon));
+            });
+        }
     }
 }
 
@@ -4674,6 +4810,7 @@ fn rgba_to_hicon(
 /// 启动时进程没有 stdout 句柄：`--diagnostics` 的 JSON 会写进一个无效句柄，
 /// 直接被丢掉。AttachConsole 会在句柄无效时补上标准句柄；调试版本来就带着控制台，
 /// 这一次调用会以 ERROR_ACCESS_DENIED 失败，忽略即可。
+#[cfg(windows)]
 fn attach_parent_console() {
     use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
     // 没有可依附的父控制台（从资源管理器双击、计划任务）时同样失败：没有输出目的地，
@@ -4682,6 +4819,9 @@ fn attach_parent_console() {
         let _ = AttachConsole(ATTACH_PARENT_PROCESS);
     }
 }
+
+#[cfg(not(windows))]
+fn attach_parent_console() {}
 
 /// 唤醒通道（第二个实例 → 已有实例「把窗口拿出来」）用的回环端口。
 ///
@@ -4783,8 +4923,14 @@ fn notify_shell_upload(paths: &[PathBuf]) {
 ///
 /// 必须保存下来：用户切换「以管理员身份运行」时本进程要先释放互斥量，
 /// 否则新拉起的进程会看到 ERROR_ALREADY_EXISTS 而直接退出。
+#[cfg(windows)]
 static SINGLETON: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
+#[cfg(not(windows))]
+static SINGLETON_LOCK_PATH: std::sync::OnceLock<std::sync::Mutex<Option<std::path::PathBuf>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(windows)]
 fn acquire_single_instance() -> bool {
     use windows::core::HSTRING;
     use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -4816,7 +4962,55 @@ fn acquire_single_instance() -> bool {
     }
 }
 
+#[cfg(not(windows))]
+fn acquire_single_instance() -> bool {
+    use std::io::Write;
+    let name = std::env::var("RCGUI_SINGLETON")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("rclone-gui-singleton-{}", config::data_dir_scope()));
+    let dir = std::env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(config::data_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let lock_path = dir.join(format!("{name}.lock"));
+
+    for _ in 0..2 {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+        {
+            Ok(mut f) => {
+                let _ = write!(f, "{}", std::process::id());
+                let slot = SINGLETON_LOCK_PATH.get_or_init(|| std::sync::Mutex::new(None));
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = Some(lock_path);
+                }
+                return true;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let stale = std::fs::read_to_string(&lock_path)
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .map(|pid| !Path::new(&format!("/proc/{pid}")).exists())
+                    .unwrap_or(true);
+                if stale {
+                    let _ = std::fs::remove_file(&lock_path);
+                    continue;
+                }
+                return false;
+            }
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
 /// 释放单实例互斥量（重启自身前调用）。
+#[cfg(windows)]
 fn release_single_instance() {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     let v = SINGLETON.swap(0, std::sync::atomic::Ordering::SeqCst);
@@ -4827,7 +5021,19 @@ fn release_single_instance() {
     }
 }
 
-/// 当前进程是否以提升（管理员）权限运行。
+#[cfg(not(windows))]
+fn release_single_instance() {
+    if let Some(slot) = SINGLETON_LOCK_PATH.get() {
+        if let Ok(mut guard) = slot.lock() {
+            if let Some(p) = guard.take() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+}
+
+/// 当前进程是否以提升（管理员/root）权限运行。
+#[cfg(windows)]
 fn is_elevated() -> bool {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
@@ -4854,11 +5060,25 @@ fn is_elevated() -> bool {
     }
 }
 
+#[cfg(not(windows))]
+fn is_elevated() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("Uid:"))
+                .and_then(|l| l.split_whitespace().nth(2))
+                .map(|euid| euid == "0")
+        })
+        .unwrap_or(false)
+}
+
 /// 当前进程的完整性级别 RID（`0x1000`=Low、`0x2000`=Medium、`0x3000`=High）。
 ///
 /// 托盘图标由 explorer.exe（Medium）托管：进程若是 Low，
 /// `Shell_NotifyIconW(NIM_ADD)` 会返回 `拒绝访问 (5)`。诊断日志里带上这个值，
 /// 下次再遇到「托盘图标不见了」就能一眼看出是不是完整性问题。
+#[cfg(windows)]
 fn integrity_rid() -> Option<u32> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
@@ -4900,7 +5120,14 @@ fn integrity_rid() -> Option<u32> {
     }
 }
 
+#[cfg(not(windows))]
+#[allow(dead_code)]
+fn integrity_rid() -> Option<u32> {
+    None
+}
+
 /// 按 Windows 命令行规则给参数加引号（用于 ShellExecuteW 的参数串）。
+#[allow(dead_code)]
 fn quote_win_arg(a: &str) -> String {
     if a.is_empty() {
         return "\"\"".into();
@@ -4937,6 +5164,7 @@ fn quote_win_arg(a: &str) -> String {
 ///   仍是高权限子进程，必须让运行在中等完整性级别的 explorer 来拉起才能降权。
 ///
 /// 调用前会释放单实例互斥量；成功后调用方应立即退出本进程。
+#[cfg(windows)]
 fn relaunch_self(elevate: bool) -> anyhow::Result<()> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -4975,6 +5203,11 @@ fn relaunch_self(elevate: bool) -> anyhow::Result<()> {
             .map_err(|e| anyhow!("{}", rcgui_i18n::f("以普通权限重启失败: {}", &[&(e)])))?;
     }
     Ok(())
+}
+
+#[cfg(not(windows))]
+fn relaunch_self(_elevate: bool) -> anyhow::Result<()> {
+    anyhow::bail!("{}", rcgui_i18n::t("Linux 暂不支持窗口内提权或降权重启"))
 }
 
 fn notify_show() {
@@ -6702,27 +6935,38 @@ async fn handle_cmd_inner(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>, cmd: Cmd) -> bo
             false
         }
         Cmd::WindowClose => {
-            let (close_to_tray, prompt_done) = {
-                let c = ctx.cfg.lock().unwrap();
-                (c.close_to_tray, c.close_prompt_done)
-            };
-            if !prompt_done {
-                // 首次关闭：弹三选一提示，由用户决定。此时候选框还没被用户动过，
-                // 所以**不改任何配置**，只把界面里的复选框同步成当前真实值。
-                let _ = ui.upgrade_in_event_loop(|ui| {
-                    ui.global::<SettingsG>().set_close_prompt_show(true);
-                });
-                return false;
-            }
-            if close_to_tray {
-                hide_to_tray(ui);
-            } else {
-                // 这次是真的退出：先记账再隐藏，免得那半秒里后台还以为窗口在前台。
+            #[cfg(not(windows))]
+            {
                 WINDOW_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
                 let _ = ui.upgrade_in_event_loop(|ui| {
                     ui.hide().ok();
                 });
                 return Box::pin(handle_cmd(ctx, ui, Cmd::Quit)).await;
+            }
+            #[cfg(windows)]
+            {
+                let (close_to_tray, prompt_done) = {
+                    let c = ctx.cfg.lock().unwrap();
+                    (c.close_to_tray, c.close_prompt_done)
+                };
+                if !prompt_done {
+                    // 首次关闭：弹三选一提示，由用户决定。此时候选框还没被用户动过，
+                    // 所以**不改任何配置**，只把界面里的复选框同步成当前真实值。
+                    let _ = ui.upgrade_in_event_loop(|ui| {
+                        ui.global::<SettingsG>().set_close_prompt_show(true);
+                    });
+                    return false;
+                }
+                if close_to_tray {
+                    hide_to_tray(ui);
+                } else {
+                    // 这次是真的退出：先记账再隐藏，免得那半秒里后台还以为窗口在前台。
+                    WINDOW_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let _ = ui.upgrade_in_event_loop(|ui| {
+                        ui.hide().ok();
+                    });
+                    return Box::pin(handle_cmd(ctx, ui, Cmd::Quit)).await;
+                }
             }
             false
         }
@@ -7963,9 +8207,17 @@ async fn handle_cmd_inner(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>, cmd: Cmd) -> bo
                 Some(p) => p,
                 None => cur,
             };
-            // 首次进入没有路径：从用户主目录开始（比 C:\ 更接近用户想传的东西）
+            // 首次进入没有路径：从用户主目录开始（比根目录更接近用户想传的东西）
             let cur = if cur.trim().is_empty() {
-                std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".to_string())
+                std::env::var("USERPROFILE")
+                    .or_else(|_| std::env::var("HOME"))
+                    .unwrap_or_else(|_| {
+                        if cfg!(windows) {
+                            "C:\\".to_string()
+                        } else {
+                            "/".to_string()
+                        }
+                    })
             } else {
                 cur
             };
@@ -10292,17 +10544,7 @@ async fn handle_cmd_inner(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>, cmd: Cmd) -> bo
         Cmd::PluginOpenDir => {
             let d = plugins_dir();
             let _ = std::fs::create_dir_all(&d);
-            // explorer.exe 打不开时退 cmd start；两者都失败才报错，并总是回显路径便于排查
-            let mut opened = std::process::Command::new("explorer.exe")
-                .arg(&d)
-                .spawn()
-                .is_ok();
-            if !opened {
-                opened = std::process::Command::new("cmd.exe")
-                    .args(["/c", "start", "", d.to_string_lossy().as_ref()])
-                    .spawn()
-                    .is_ok();
-            }
+            let opened = plugins::open_path(&d.to_string_lossy()).is_ok();
             toast(
                 ui,
                 if opened { 1 } else { 2 },
@@ -12681,11 +12923,10 @@ static TRAY_TEXT_EPOCH: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomic
 fn spawn_tray(ui: Weak<MainWindow>, tx: mpsc::UnboundedSender<Cmd>) {
     let accent = accent_rgb(&crate::config::load());
     std::thread::spawn(move || {
-        use tray_icon::menu::{Menu, MenuEvent, MenuItem};
-        use tray_icon::{TrayIconBuilder, TrayIconEvent};
-
         #[cfg(windows)]
         {
+            use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+            use tray_icon::{TrayIconBuilder, TrayIconEvent};
             use windows::Win32::UI::WindowsAndMessaging::{
                 DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
             };
@@ -12870,7 +13111,7 @@ fn spawn_tray(ui: Weak<MainWindow>, tx: mpsc::UnboundedSender<Cmd>) {
 
         #[cfg(not(windows))]
         {
-            let _ = (ui, tx);
+            let _ = (ui, tx, accent);
         }
     });
 }
@@ -12912,8 +13153,8 @@ fn bring_to_front(ui: &MainWindow) -> bool {
 }
 
 #[cfg(not(windows))]
-fn bring_to_front(_ui: &MainWindow) -> bool {
-    true
+fn bring_to_front(ui: &MainWindow) -> bool {
+    focus_window(&ui.window())
 }
 
 /// 取窗口的 HWND。任意 Slint 窗口都适用（`WinitWindowAccessor` 是针对 `slint::Window` 实现的），
@@ -12950,8 +13191,13 @@ fn focus_window(w: &slint::Window) -> bool {
 }
 
 #[cfg(not(windows))]
-fn focus_window(_w: &slint::Window) -> bool {
-    true
+fn focus_window(w: &slint::Window) -> bool {
+    use slint::winit_030::WinitWindowAccessor;
+    w.with_winit_window(|win| {
+        win.set_minimized(false);
+        win.focus_window();
+    })
+    .is_some()
 }
 
 // ---------------- 右键上传的目标选择窗口 ----------------
@@ -13065,6 +13311,7 @@ fn sync_picker_theme(ui: &MainWindow) {
     let _ = with_upload_picker(|p| {
         p.global::<ThemeG>().set_dark(dark);
         p.global::<ThemeG>().set_accent_idx(accent);
+        p.global::<ThemeG>().set_use_mdl2(cfg!(windows));
     });
 }
 

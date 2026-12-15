@@ -28,8 +28,10 @@ env:
 
 jobs:
   build:
-    name: 构建发布件
+    name: 构建 Windows 发布件
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     # 冷缓存下要编 workspace、下载内核、编译安装包，45 分钟不够，给 90。
     timeout-minutes: 90
     steps:
@@ -231,22 +233,139 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 只有 tag 才创建 Release。人工触发只到上一步为止，产物留在 Actions 里，
-      # 便于在真正打 tag 之前检查一遍。
-      - name: 创建 Release
-        if: github.ref_type == 'tag'
-        shell: pwsh
+  build-linux:
+    name: 构建 Linux 发布件
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 读版本并核对 tag
+        id: ver
+        run: |
+          set -eu
+          VERSION="$(python3 - <<'PY'
+          import re
+          toml = open("Cargo.toml", encoding="utf-8").read()
+          m = re.search(r'(?ms)^\[workspace\.package\](.*?)(?=^\[|\Z)', toml)
+          assert m, "Cargo.toml 缺少 [workspace.package]"
+          vm = re.search(r'(?m)^\s*version\s*=\s*"([^"]+)"', m.group(1))
+          assert vm, "Cargo.toml 缺少 version"
+          print(vm.group(1))
+          PY
+          )"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            if [ "${{ github.ref_name }}" != "v$VERSION" ]; then
+              echo "tag 是 ${{ github.ref_name }}，Cargo.toml 里是 $VERSION" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: 安装 Linux 窗口与字体开发头
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - name: 缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-linux-
+            ${{ runner.os }}-cargo-
+
+      - name: 拉取并校验随包插件（Linux）
+        run: bash ./scripts/build-linux.sh --plugins-only
+
+      - name: 格式化检查
+        run: cargo fmt --all -- --check
+
+      - name: 测试（Linux）
+        run: cargo test --workspace --locked
+
+      - name: 打包 Linux（tar.gz 与 deb）
+        run: bash ./scripts/build-linux.sh --skip-plugins
+
+      - name: 核对 Linux 校验和
+        run: |
+          set -eu
+          (cd dist && sha256sum -c SHA256SUMS-linux)
+          dpkg-deb --info dist/RCGUI-${{ steps.ver.outputs.version }}-linux-x64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rcgui-${{ steps.ver.outputs.version }}-linux-x64
+          path: |
+            dist/RCGUI-*-linux-x64-portable.tar.gz
+            dist/RCGUI-*-linux-x64.deb
+            dist/SHA256SUMS-linux
+          if-no-files-found: error
+          retention-days: 14
+
+  # 只有 tag 才创建 Release，等 Windows 与 Linux 全部通过后统一发版。
+  publish:
+    name: 创建 Release（Windows + Linux）
+    needs: [build, build-linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rcgui-${{ needs.build.outputs.version }}-windows-x64
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rcgui-${{ needs.build-linux.outputs.version }}-linux-x64
+          path: release-assets
+
+      - name: 合并 SHA256SUMS 并创建 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $ErrorActionPreference = "Stop"
-          $version = "${{ steps.ver.outputs.version }}"
-          $tag = "${{ github.ref_name }}"
-          gh release create $tag `
-            "dist/RCGUI-$version-windows-x64-setup.exe" `
-            "dist/RCGUI-$version-windows-x64-portable.zip" `
-            "dist/SHA256SUMS" `
-            --title "RCGUI $version" `
-            --notes-file docs/CHANGELOG.md `
+          set -eu
+          VERSION="${{ needs.build.outputs.version }}"
+          TAG="${{ github.ref_name }}"
+          cd release-assets
+          rm -f SHA256SUMS SHA256SUMS-linux
+          sha256sum \
+            "RCGUI-${VERSION}-windows-x64-setup.exe" \
+            "RCGUI-${VERSION}-windows-x64-portable.zip" \
+            "RCGUI-${VERSION}-linux-x64-portable.tar.gz" \
+            "RCGUI-${VERSION}-linux-x64.deb" \
+            > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" \
+            "RCGUI-${VERSION}-windows-x64-setup.exe" \
+            "RCGUI-${VERSION}-windows-x64-portable.zip" \
+            "RCGUI-${VERSION}-linux-x64-portable.tar.gz" \
+            "RCGUI-${VERSION}-linux-x64.deb" \
+            "SHA256SUMS" \
+            --title "RCGUI ${VERSION}" \
+            --notes-file ../docs/CHANGELOG.md \
             --verify-tag
-          if ($LASTEXITCODE -ne 0) { throw "创建 Release 失败（退出码 $LASTEXITCODE）。" }

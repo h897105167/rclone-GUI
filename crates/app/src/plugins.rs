@@ -837,18 +837,28 @@ pub fn filter_rows(rows: &[Row], needle: &str) -> Vec<Row> {
 
 // ---------------- 调用插件 ----------------
 
-/// 打开插件目录（explorer → cmd start 回退），是 `fs.open_dir` 与「打开目录」按钮的共用实现。
+/// 打开插件目录（Windows 走 explorer/cmd start，Linux 走 xdg-open），
+/// 是 `fs.open_dir` 与「打开目录」按钮的共用实现。
 pub fn open_path(p: &str) -> Result<()> {
-    let mut ok = std::process::Command::new("explorer.exe")
+    #[cfg(windows)]
+    let ok = {
+        let mut ok = std::process::Command::new("explorer.exe")
+            .arg(p)
+            .spawn()
+            .is_ok();
+        if !ok {
+            ok = std::process::Command::new("cmd.exe")
+                .args(["/c", "start", "", p])
+                .spawn()
+                .is_ok();
+        }
+        ok
+    };
+    #[cfg(not(windows))]
+    let ok = std::process::Command::new("xdg-open")
         .arg(p)
         .spawn()
         .is_ok();
-    if !ok {
-        ok = std::process::Command::new("cmd.exe")
-            .args(["/c", "start", "", p])
-            .spawn()
-            .is_ok();
-    }
     if ok {
         Ok(())
     } else {
