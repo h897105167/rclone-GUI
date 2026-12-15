@@ -761,15 +761,16 @@ impl PluginConfig {
                 rcgui_i18n::t("config.json 缺少 entry（一般是 main.wasm）")
             );
         }
-        // `platform` 只用来挡「明显不是这台机器的插件」。宿主本身是 Windows 应用，
-        // 而插件跑在 WASI 沙箱里：`any`（或不填）与 `windows` 都能跑，其余拒绝。
+        // `platform` 只用来挡「明显不是这台机器的插件」。
+        // 插件跑在 WASI 沙箱里：`any`（或不填）与当前宿主系统都放行，其余拒绝。
         let platform = self.platform.trim();
-        if !platform.is_empty() && platform != "windows" && platform != "any" {
+        let host_os = std::env::consts::OS;
+        if !platform.is_empty() && platform != host_os && platform != "any" {
             bail!(
                 "{}",
                 rcgui_i18n::f(
-                    "插件声明的平台不受支持：{}（仅支持 windows / any）",
-                    &[&(platform)]
+                    "插件声明的平台不受支持：{}（仅支持 {} / any）",
+                    &[&(platform), &(host_os)]
                 )
             );
         }
