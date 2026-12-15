@@ -6,7 +6,7 @@
 //! 三条底线：
 //!
 //! 1. **只认官方仓库的固定文件名**。版本、标签、文件名三者必须互相对得上，地址
-//!    必须落在 `https://github.com/h897105167/rclone_gui_windows/releases/download/<tag>/<file>`
+//!    必须落在 `https://github.com/h897105167/rclone-GUI/releases/download/<tag>/<file>`
 //!    上；不接受明文、不带端口的例外、不接受查询串和重定向到别处。
 //! 2. **先校验再落盘，先备份再替换**。清单和 SHA256 都对上了才下载；所有要改的
 //!    文件先逐份备份并核对哈希，任何一份备份失败就一个字节都不动。替换中途失败
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 官方仓库（owner/name）。发布资产只从这里取。
-pub const REPO: &str = "h897105167/rclone_gui_windows";
+pub const REPO: &str = "h897105167/rclone-GUI";
 
 /// 单个发布资产的大小上限。便携包解开前约 40 MiB，160 MiB 留足余量，
 /// 同时保证一个伪造的清单不能让进程把内存吃光。
@@ -1416,7 +1416,7 @@ mod tests {
     #[test]
     fn only_github_hosts_allowed() {
         assert!(check_asset_url(
-            "https://github.com/h897105167/rclone_gui_windows/releases/download/v0.3.0/x.exe"
+            "https://github.com/h897105167/rclone-GUI/releases/download/v0.3.0/x.exe"
         )
         .is_ok());
         assert!(check_asset_url("https://objects.githubusercontent.com/x").is_ok());

@@ -75,9 +75,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       # 插件哈希对不上就让整个任务失败。发布件里的插件必须是 manifest 指定的那一份，
       # 不能“校验不过但先发出去”。
@@ -291,10 +291,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-linux-
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-linux-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       - name: 拉取并校验随包插件（Linux）
         run: bash ./scripts/build-linux.sh --plugins-only

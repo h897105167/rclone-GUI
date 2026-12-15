@@ -44,7 +44,7 @@ git tag v0.1.0; git push --tags
 ## 1. 总体架构
 
 ```
-┌───────────────────────────── 本体 rclone_gui_windows ─────────────────────────────┐
+┌───────────────────────────── 本体 rclone-GUI ─────────────────────────────┐
 │  crates/app            界面（Slint）+ 业务 + 能力实现（caps.rs）                    │
 │  crates/plugin         plugin_host：WASM 运行时、协议、包格式、校验                │
 │  crates/rc rclone …    rclone RC 客户端等基础设施                                   │
@@ -667,7 +667,7 @@ call_plugin(ctx, id, action_key, form) → 方法 "request"，params 至少含�
 ```jsonc
 {
   "schema": 1,
-  "body_repo": "https://github.com/h897105167/rclone_gui_windows",
+  "body_repo": "https://github.com/h897105167/rclone-GUI",
   "plugins": [
     {
       "id": "onerclone",
@@ -1063,7 +1063,7 @@ kvault_dedup    = 1                        # 同名去重（deduplicate）
 | 图床 | <https://github.com/h897105167/rcgui-plugin-imagehost>（id `imagehost`） | 上传 → 直链 → 短链；rclone 上传 + HTTP 短链 + 文件选择 |
 
 两个插件仓库的 README 都引用本体：
-<https://github.com/h897105167/rclone_gui_windows>
+<https://github.com/h897105167/rclone-GUI>
 
 它们的 `scripts/pack.{ps1,sh}` 与 `.github/workflows/release.yml` 就是"每插件一仓库"
 的样板：打 tag `v<version>` → CI 校验 tag 与 `config.json.version` 一致 → 构建

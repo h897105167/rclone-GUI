@@ -2,7 +2,7 @@ name: 发布商店页面
 
 # 这个 workflow 只做一件事：把 docs/ 目录发布到 GitHub Pages。
 # 商店页面在 docs/store/ 下，所以线上地址是 /<repo>/store/，
-# 索引在 https://h897105167.github.io/rclone_gui_windows/store/index.json。
+# 索引在 https://h897105167.github.io/rclone-GUI/store/index.json。
 #
 # 页面是纯静态的：没有构建步骤，没有服务端，没有数据收集。
 # 所以这里不需要 node、不需要 npm install，只是把文件搬上去。

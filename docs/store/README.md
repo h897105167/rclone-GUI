@@ -3,8 +3,8 @@
 这个目录是商店页面的全部内容：一份索引（`index.json`）、一个静态页面（`index.html` + `style.css` + `app.js`），
 以及这份作者指南。页面由 GitHub Pages 托管，公网地址：
 
-- 索引：<https://h897105167.github.io/rclone_gui_windows/store/index.json>
-- 页面：<https://h897105167.github.io/rclone_gui_windows/store/>
+- 索引：<https://h897105167.github.io/rclone-GUI/store/index.json>
+- 页面：<https://h897105167.github.io/rclone-GUI/store/>
 
 商店**不托管插件包**。每个插件仍然发布在作者自己的仓库 Release 上，
 这里只记录"哪个插件、什么版本、从哪个地址取、sha256 是多少、需要多新的 RCGUI"。
@@ -52,7 +52,7 @@
 
 ## 作者怎么提交
 
-1. **先发一个 issue**，用 [插件提交模板](https://github.com/h897105167/rclone_gui_windows/issues/new?template=plugin_submission.yml)。
+1. **先发一个 issue**，用 [插件提交模板](https://github.com/h897105167/rclone-GUI/issues/new?template=plugin_submission.yml)。
    issue 里写清插件 id、版本、仓库、Release 资产地址、sha256、权限和许可证。
    issue 是审核的起点，不是上架动作。
 2. **再提 PR，只改 `docs/store/index.json`**。加一条，或者改已有那条的字段。

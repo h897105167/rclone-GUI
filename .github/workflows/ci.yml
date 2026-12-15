@@ -64,9 +64,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       # 插件不在本仓库里：按 plugins/manifest.json 拉各自 Release 的 zip 并校验 sha256。
       # 这一步失败，通常是 Release 被删了，或者 manifest 里的 tag/sha256 过期了。
@@ -133,10 +133,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-cross-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-cross-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-cross-
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-cross-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       # 插件在自己的仓库里，Release 目前也还没有资产可下载，所以按提交取源码现编：
       # 行里的 ref 是钉死的完整提交，不是分支——分支会漂，同一个 workflow 昨天跑的和
@@ -234,10 +234,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-linux-
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-linux-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       - name: 拉取并校验随包插件（Linux）
         run: bash ./scripts/build-linux.sh --plugins-only
@@ -282,7 +282,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = 'v0.3.6'
-          $repo = 'h897105167/rclone_gui_windows'
+          $repo = 'h897105167/rclone-GUI'
           $base = "https://github.com/$repo/releases/download/$tag"
           $asset = "RCGUI-$($tag.Substring(1))-windows-x64-portable.zip"
           $download = Join-Path $env:RUNNER_TEMP 'rcgui-published-download'
@@ -319,9 +319,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-rclone-GUI-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-rclone-GUI-cargo-
 
       - name: 取插件（哈希不符即失败）
         run: ./scripts/fetch_plugins.ps1

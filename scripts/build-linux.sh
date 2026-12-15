@@ -310,7 +310,7 @@ Installed-Size: ${INSTALLED_KB}
 Depends: libc6, libxkbcommon0, libfontconfig1
 Recommends: fuse3, xdg-utils
 Maintainer: h897105167 <55684602+h897105167@users.noreply.github.com>
-Homepage: https://github.com/h897105167/rclone_gui_windows
+Homepage: https://github.com/h897105167/rclone-GUI
 Description: Native Rust + Slint desktop GUI for rclone
  Lightweight native desktop frontend for managing rclone remotes,
  file transfers, FUSE mounts, serve endpoints, and WASI plugins.

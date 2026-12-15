@@ -19,8 +19,7 @@ use anyhow::{bail, Context as _, Result};
 use std::path::{Path, PathBuf};
 
 /// 默认清单地址。
-pub const DEFAULT_STORE_URL: &str =
-    "https://h897105167.github.io/rclone_gui_windows/store/index.json";
+pub const DEFAULT_STORE_URL: &str = "https://h897105167.github.io/rclone-GUI/store/index.json";
 /// 清单体积上限。清单是纯文本元数据，512 KB 足够列几百个插件。
 pub const MAX_INDEX_BYTES: u64 = 512 * 1024;
 /// 单个插件包的体积上限（与本地安装同一套限制）。

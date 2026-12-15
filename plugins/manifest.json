@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "body_repo": "https://github.com/h897105167/rclone_gui_windows",
+  "body_repo": "https://github.com/h897105167/rclone-GUI",
   "note": "插件源码不在本仓库。每个插件是独立 GitHub 仓库，Release 里挂打包好的 zip；本文件只锁版本与哈希，脚本按它下载校验。改版本 = 改 tag + sha256。表里没有的插件不参与构建、不进 portable 包（例如 onerclone：它会自己拉起 rclone 进程，与受管内核抢同一个 6800 端口）。",
   "plugins": [
     {
