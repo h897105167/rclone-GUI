@@ -182,6 +182,10 @@
 
 ### Changed
 
+- 随包 teldrive 插件升到 **0.4.3**（`tag` / `asset` / `sha256` 同步）：维护页新增「检查新版本」与
+  原地升级——从官方 release 取 `teldrive_checksums.txt` 校验后替换 `bin\teldrive.exe`，失败逐步
+  回滚；「停止」与「应用代理」在句柄失效时按精确映像路径核验停服，便携库端口等待改为有界轮询。
+
 - 随包 teldrive 插件升到 **0.4.2**（`tag` / `asset` / `sha256` 同步）：一键部署改为复用
   本机已有的 teldrive、rclone 与便携数据库，不再每次从头下载解压；插件新增「随软件
   启停」开关（`plugin_setting.on_start = "autostart"`）。这一版的自动启动依赖上面那条
