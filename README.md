@@ -4,13 +4,13 @@
 
 # RCGUI
 
-### 原生、轻量的 Windows rclone 桌面客户端
+### 原生、轻量的跨平台 rclone 桌面客户端（Windows & Linux）
 
-**Native, Lightweight Windows Desktop Frontend for [rclone](https://rclone.org/) (Rust + Slint · No WebView)**
+**Native, Lightweight Desktop Frontend for [rclone](https://rclone.org/) on Windows & Linux (Rust + Slint · No WebView)**
 
 [![Release](https://img.shields.io/github/v/release/h897105167/rclone_gui_windows?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone_gui_windows/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone_gui_windows/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone_gui_windows/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=flat-square&logo=windows)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone_gui_windows/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
 [![Downloads](https://img.shields.io/github/downloads/h897105167/rclone_gui_windows/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone_gui_windows/releases)
@@ -37,7 +37,7 @@
 **RCGUI** 是一款专为 Windows 10 / 11 打造的原生 [rclone](https://rclone.org/) 桌面前端，使用 **Rust + [Slint](https://slint.dev)** 构建。不内嵌 WebView 浏览器内核，所有窗口与控件由 Slint 原生绘制，通过 rclone 自身的 RC API 完成连接、传输、挂载与服务管理。
 
 > [!NOTE]
-> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases) 为准**（当前代码树版本 **0.3.9**；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
+> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases) 为准**（当前代码树版本 **0.4.0**，新增 Linux x64 便携包与 `.deb` 安装包；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
 
 > 💡 **设计重点**：
 > - **原生界面，无 WebView**：纯 Rust + Slint 渲染，支持深浅主题、4 套强调色与托盘/任务栏图标实时联动；
@@ -183,18 +183,20 @@ docs/             架构文档、插件协议、商店静态页与索引、版�
 
 ## 🚀 下载与安装
 
-前往 **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** 获取最新 Windows x64 发布包，每个版本均提供两种形态与校验文件：
+前往 **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** 获取最新 Windows / Linux x64 发布包：
 
 | 发行包 | 文件名格式 | 特点与数据目录 |
 | :--- | :--- | :--- |
-| **安装版（Setup）** | `RCGUI-<version>-windows-x64-setup.exe` | 默认按当前用户安装至 `%LOCALAPPDATA%\Programs\RCGUI`（无需管理员权限）；配置与插件数据保存在 `%APPDATA%\RCGUI`，升级与卸载均不会覆盖用户数据 |
-| **便携版（Portable）** | `RCGUI-<version>-windows-x64-portable.zip` | 解压即用；在 `rclone-gui.exe` 同级放置空文件 `portable` 即可将数据写入旁边的 `data\` 目录，适合 U 盘或隔离环境 |
-| **哈希校验文件** | `SHA256SUMS` | 记录当次发布全部产物的 SHA-256，运行前可使用 `certutil` 或 PowerShell `Get-FileHash` 核对 |
+| **Windows 安装版（Setup）** | `RCGUI-<version>-windows-x64-setup.exe` | 默认按当前用户安装至 `%LOCALAPPDATA%\Programs\RCGUI`（无需管理员权限）；数据位于 `%APPDATA%\RCGUI`，升级与卸载均保留用户数据 |
+| **Windows 便携版（Portable）** | `RCGUI-<version>-windows-x64-portable.zip` | 解压即用；在 `rclone-gui.exe` 同级放置空文件 `portable` 即可将数据写入旁边的 `data\` 目录 |
+| **Linux 安装包（.deb）** | `RCGUI-<version>-linux-x64.deb` | Debian / Ubuntu 系执行 `sudo apt install ./RCGUI-<version>-linux-x64.deb` 安装，自动注册桌面菜单与图标；数据位于 `~/.config/rcgui` |
+| **Linux 便携版（.tar.gz）** | `RCGUI-<version>-linux-x64-portable.tar.gz` | 解压即用，支持 X11 与 Wayland（无需 GTK/WebView）；内置 `install-desktop.sh` 可一键安装当前用户桌面快捷方式 |
+| **哈希校验文件** | `SHA256SUMS` | 记录当次发布全部 Windows / Linux 产物的 SHA-256，运行前可使用 `sha256sum -c` 或 PowerShell `Get-FileHash` 核对 |
 
 > [!TIP]
-> **关于随包 rclone 内核**：
-> - 发布包默认内置增强版内核 **[gulp79/rclone-extra](https://github.com/gulp79/rclone-extra)**（`v1.76.0-extra`，在官方 rclone v1.76.0 基础上额外包含 `alist` / `alldebrid` / `teldrive` / `terabox` 等后端），来源与校验和记录在包内 `core\.fetched.json`，第三方许可证齐备于 `licenses\` 目录；
-> - 如需本地磁盘挂载功能，请额外安装 [WinFsp](https://winfsp.dev/)；仅做文件传输、远程管理或 Serve 服务时无需安装。
+> **关于随包 rclone 内核与挂载依赖**：
+> - 发布包默认内置增强版内核 **[gulp79/rclone-extra](https://github.com/gulp79/rclone-extra)**（`v1.76.0-extra`，在官方 rclone v1.76.0 基础上额外包含 `alist` / `alldebrid` / `teldrive` / `terabox` 等后端），来源与校验和记录在包内 `core/.fetched.json`，第三方许可证齐备于 `licenses/` 目录；
+> - 如需本地磁盘挂载功能：Windows 请安装 [WinFsp](https://winfsp.dev/)，Linux 请安装 `fuse3`（如 `sudo apt install fuse3`）；仅做文件传输、远程管理或 Serve 服务时无需安装。
 
 <details>
 <summary><b>🔄 从 0.2.x 升级注意事项</b></summary>
@@ -219,7 +221,7 @@ docs/             架构文档、插件协议、商店静态页与索引、版�
 
 ### 本地从源码构建
 
-前置环境：Windows 10/11 x64、Rust MSVC 工具链、`rustup target add wasm32-wasip1`。
+**Windows**（x64、Rust MSVC 工具链、`rustup target add wasm32-wasip1`）：
 
 ```powershell
 git clone https://github.com/h897105167/rclone_gui_windows.git
@@ -227,6 +229,16 @@ cd rclone_gui_windows
 
 # 自动拉取校验锁清单中的插件与 rclone 内核并编译 Release 版本
 .\scripts\build.ps1 -Release
+```
+
+**Linux**（x64、Rust 工具链、基础窗口与字体开发头 `libxkbcommon-dev libfontconfig1-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev pkg-config`）：
+
+```bash
+git clone https://github.com/h897105167/rclone_gui_windows.git
+cd rclone_gui_windows
+
+# 自动拉取校验插件与 Linux rclone 内核，编译并产出 .tar.gz 与 .deb
+bash ./scripts/build-linux.sh
 ```
 
 常用参数：`-SkipPlugins`（跳过拉取插件）、`-SkipCore`（不内置内核）、`-CoreSource upstream`（改用官方原版 rclone）、`-CoreZip <路径>`（使用本地内核压缩包）、`-Run`（编译后直接启动）。

@@ -1808,10 +1808,17 @@ mod search_tests {
 
     #[test]
     fn skip_dir_rejects_system_and_temp() {
-        assert!(skip_dir(Path::new("C:\\Windows")));
-        assert!(skip_dir(Path::new("C:\\Windows\\System32")));
-        assert!(skip_dir(Path::new("C:\\Users\\x\\AppData\\Local\\Temp")));
-        assert!(!skip_dir(Path::new("C:\\Program Files\\Rclone")));
+        if cfg!(windows) {
+            assert!(skip_dir(Path::new("C:\\Windows")));
+            assert!(skip_dir(Path::new("C:\\Windows\\System32")));
+            assert!(skip_dir(Path::new("C:\\Users\\x\\AppData\\Local\\Temp")));
+            assert!(!skip_dir(Path::new("C:\\Program Files\\Rclone")));
+        } else {
+            assert!(skip_dir(Path::new("/Windows")));
+            assert!(skip_dir(Path::new("/Windows/System32")));
+            assert!(skip_dir(Path::new("/tmp/Temp")));
+            assert!(!skip_dir(Path::new("/opt/rclone")));
+        }
     }
 
     /// 真实场景复现：插件那次调用是 depth=3 / 8000ms。

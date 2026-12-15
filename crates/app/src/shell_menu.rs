@@ -83,6 +83,7 @@ fn command_value(exe: &Path) -> String {
 }
 
 /// 注册（幂等：重复调用覆盖为自己的最新路径）。返回写入的 exe 路径。
+#[cfg(windows)]
 pub fn register() -> anyhow::Result<PathBuf> {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
     use winreg::RegKey;
@@ -106,7 +107,22 @@ pub fn register() -> anyhow::Result<PathBuf> {
     Ok(exe)
 }
 
+#[cfg(not(windows))]
+pub fn register() -> anyhow::Result<PathBuf> {
+    let _ = (
+        VERB_PATH,
+        VERB_NAME,
+        SHELL_PATH,
+        current_exe,
+        display_name,
+        command_value,
+        notify_shell,
+    );
+    anyhow::bail!("{}", rcgui_i18n::t("资源管理器右键菜单集成仅支持 Windows"))
+}
+
 /// 移除注册（幂等：键不存在也是成功）。
+#[cfg(windows)]
 pub fn unregister() -> anyhow::Result<()> {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_WRITE};
     use winreg::RegKey;
@@ -128,7 +144,13 @@ pub fn unregister() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(not(windows))]
+pub fn unregister() -> anyhow::Result<()> {
+    Ok(())
+}
+
 /// 当前注册状态。
+#[cfg(windows)]
 pub fn status() -> Status {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
@@ -150,6 +172,12 @@ pub fn status() -> Status {
         Some(exe) if normalize(&exe) == normalize(&registered) => Status::Ours,
         _ => Status::Other(registered),
     }
+}
+
+#[cfg(not(windows))]
+pub fn status() -> Status {
+    let _ = exe_from_command;
+    Status::NotRegistered
 }
 
 /// 状态给界面看的一句话。

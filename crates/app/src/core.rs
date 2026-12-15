@@ -740,7 +740,16 @@ pub fn parse_version_line(text: &str) -> Result<String> {
     Ok(v)
 }
 
-/// 官方 Windows x64 包地址。版本号只接受 `1.2.3` 这类干净的数字串，
+/// 当前平台在 rclone 官方与增强版发布中的架构后缀。
+const PLATFORM_ARCH: &str = if cfg!(windows) {
+    "windows-amd64"
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    "linux-arm64"
+} else {
+    "linux-amd64"
+};
+
+/// 官方当前平台包地址。版本号只接受 `1.2.3` 这类干净的数字串，
 /// 防止把任意 URL 拼进来。
 pub fn official_zip_url(version: &str) -> Result<String> {
     let clean = version.trim().trim_start_matches('v');
@@ -751,7 +760,7 @@ pub fn official_zip_url(version: &str) -> Result<String> {
         bail!("版本号不合法：{version:?}");
     }
     Ok(format!(
-        "https://downloads.rclone.org/v{clean}/rclone-v{clean}-windows-amd64.zip"
+        "https://downloads.rclone.org/v{clean}/rclone-v{clean}-{PLATFORM_ARCH}.zip"
     ))
 }
 
@@ -889,9 +898,15 @@ impl Flavor {
     }
 }
 
-/// 增强版 release 的仓库与 Windows x64 包名。
+/// 增强版 release 的仓库与当前平台包名。
 const EXTRA_REPO: &str = "gulp79/rclone-extra";
-const WINDOWS_ASSET: &str = "rclone-windows-amd64.zip";
+const WINDOWS_ASSET: &str = if cfg!(windows) {
+    "rclone-windows-amd64.zip"
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    "rclone-linux-arm64.zip"
+} else {
+    "rclone-linux-amd64.zip"
+};
 
 /// 一次「最新版本」查询的结果。字段全部来自发布方，不自己拼。
 #[derive(Clone, Debug)]
@@ -1108,7 +1123,7 @@ pub async fn official_release(version: Option<&str>) -> Result<ReleaseInfo> {
         _ => latest_official_version().await?,
     };
     let zip_url = official_zip_url(&ver)?;
-    let zip_name = format!("rclone-v{ver}-windows-amd64.zip");
+    let zip_name = format!("rclone-v{ver}-{PLATFORM_ARCH}.zip");
     let sums_url = format!("https://downloads.rclone.org/v{ver}/SHA256SUMS");
     let sums = fetch_text(&sums_url).await?;
     let sha256 = hash_for(&sums, &zip_name)
@@ -1190,8 +1205,13 @@ fn install_from_zip(zip: &[u8], target_dir: &Path, flavor: Flavor) -> Result<Ins
     std::fs::create_dir_all(&stage)?;
     plugin_host::zip::extract_all(zip, &stage, MAX_DOWNLOAD)
         .context("内核包解压失败（不是有效的 zip，或内含非法路径）")?;
-    // 官方包是 rclone-vX.Y.Z-windows-amd64/rclone.exe，允许一层目录
+    // 官方包是 rclone-vX.Y.Z-<arch>/rclone(.exe)，允许一层目录
     let exe = find_file_ci(&stage, CORE_EXE).ok_or_else(|| anyhow!("内核包里没有 {CORE_EXE}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755));
+    }
     let ver = probe_version(&exe).context("下载到的内核无法运行，已放弃安装")?;
     let sha256 = sha256_file(&exe).context("无法读取下载到的内核，已放弃安装")?;
 

@@ -137,15 +137,19 @@ pub fn validate(task: &SyncTask) -> Result<()> {
 /// 粗判本地目录和远程路径是不是同一处，或者一个在另一个里面。
 ///
 /// 远程是别的机器上的目录，正常情况下无法和本地比较；能比出来的只有两种明显错误：
-/// 字符串完全一样（用户把远程路径抄成本地路径），以及远程路径写成绝对盘符且是本地的子目录。
+/// 字符串完全一样（用户把远程路径抄成本地路径），以及远程路径写成绝对路径且是本地的子目录。
 fn same_place(local: &str, remote_path: &str, remote: &str) -> bool {
     let norm = |s: &str| {
         s.replace('/', "\\")
             .trim_end_matches('\\')
             .to_ascii_lowercase()
     };
+    let raw_tail = remote
+        .split_once(':')
+        .map(|(_, p)| p)
+        .unwrap_or(remote_path);
     let l = norm(local);
-    let r = norm(remote_path);
+    let r = norm(raw_tail);
     if l.is_empty() || r.is_empty() {
         return false;
     }
@@ -153,7 +157,9 @@ fn same_place(local: &str, remote_path: &str, remote: &str) -> bool {
         return true;
     }
     // 只有远程路径本身像本地绝对路径时才做包含判断，避免把 gdrive:photos 误判。
-    let absolute = r.len() > 2 && r.as_bytes()[1] == b':' || remote.starts_with("\\\\");
+    let absolute = (r.len() > 2 && r.as_bytes()[1] == b':')
+        || raw_tail.starts_with('/')
+        || remote.starts_with("\\\\");
     absolute && (l.starts_with(&format!("{r}\\")) || r.starts_with(&format!("{l}\\")))
 }
 
@@ -605,11 +611,17 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
+    const SAMPLE_LOCAL: &str = if cfg!(windows) {
+        "D:\\Photos"
+    } else {
+        "/tmp/photos"
+    };
+
     fn task() -> SyncTask {
         SyncTask {
             id: "t1".into(),
             name: "照片".into(),
-            local: "D:\\Photos".into(),
+            local: SAMPLE_LOCAL.into(),
             remote: "gdrive:backup/photos".into(),
             direction: DIR_UP.into(),
             mode: MODE_COPY.into(),
@@ -650,9 +662,9 @@ mod tests {
     #[test]
     fn pair_swaps_with_direction() {
         let mut t = task();
-        assert_eq!(pair(&t), ("D:\\Photos", "gdrive:backup/photos"));
+        assert_eq!(pair(&t), (SAMPLE_LOCAL, "gdrive:backup/photos"));
         t.direction = DIR_DOWN.into();
-        assert_eq!(pair(&t), ("gdrive:backup/photos", "D:\\Photos"));
+        assert_eq!(pair(&t), ("gdrive:backup/photos", SAMPLE_LOCAL));
     }
 
     #[test]
@@ -694,11 +706,15 @@ mod tests {
     fn validate_rejects_same_source_and_recursion() {
         let mut t = task();
         // 远程路径抄成本地路径。
-        t.remote = "gdrive:D:\\Photos".into();
+        t.remote = format!("gdrive:{SAMPLE_LOCAL}");
         assert!(validate(&t).is_err());
         // 远程路径写成绝对路径且是本地子目录。
         let mut t = task();
-        t.remote = "gdrive:D:/Photos/inner".into();
+        t.remote = if cfg!(windows) {
+            "gdrive:D:/Photos/inner".into()
+        } else {
+            "gdrive:/tmp/photos/inner".into()
+        };
         assert!(validate(&t).is_err());
         // 正常的远程路径不能被误判。
         let mut t = task();

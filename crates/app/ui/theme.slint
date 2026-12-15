@@ -43,6 +43,8 @@ global AccentDef {
 export global ThemeG {
     in-out property <bool> dark: false;
     in-out property <int> accent-idx: 0; // 0 蓝 / 1 绿 / 2 紫 / 3 橙
+    /// Windows 上使用系统自带 Segoe MDL2 Assets 图标字体；Linux 等非 Windows 平台走通用 Unicode 图标。
+    in-out property <bool> use-mdl2: true;
 
     // ---------- 强调色模块（随明暗变化） ----------
     in-out property <color> accent:

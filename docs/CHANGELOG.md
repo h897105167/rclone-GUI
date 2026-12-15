@@ -6,10 +6,10 @@
 
 要点先说清楚：
 
-- 当前树里的版本是 **0.3.9，开发中**，不是已发布版本；对外发布过的最新版本是 **v0.3.8**。
+- 当前树里的版本是 **0.4.0，开发中**，不是已发布版本；对外发布过的最新版本是 **v0.3.9**。
   `v0.3.0` 和 `v0.3.1` 都没有过 tag：下文习惯写作 0.3.0 的那批内容，就是随 0.3.2 发布的那一批。
   `v0.3.4` 有 tag 但没有 Release（那次发布被取消），所以它不算发布版本，也不在可下载的产物里。
-- 带 GitHub Release 产物的版本有 **v0.2.1**、**v0.3.1**、**v0.3.2**、**v0.3.3**、**v0.3.5**、**v0.3.6**、**v0.3.7** 和最新的 **v0.3.8**。旧的
+- 带 GitHub Release 产物的版本有 **v0.2.1**、**v0.3.1**、**v0.3.2**、**v0.3.3**、**v0.3.5**、**v0.3.6**、**v0.3.7**、**v0.3.8** 和最新的 **v0.3.9**。旧的
   `rclone-gui-v0.2.1-windows-amd64.zip` 命名只用在 v0.2.1 上；新的
   `RCGUI-<version>-windows-x64-*` 命名从 0.3.2 起，见 [RELEASE.md](RELEASE.md)。
 - 本仓库早期按「会话」推进、没有版本号。为了让历史可查，那段按日期的记录**原样保留在文末**，
@@ -24,6 +24,9 @@
 
 ### Added
 
+- **新增 Linux x64 原生桌面版本**：支持 X11 与 Wayland，零 WebView / 零 GTK 依赖（Slint 软渲染 + XDG Desktop Portal 文件选择器）。
+  - 平台原生适配：配置目录遵循 XDG（`~/.config/rcgui`，同样支持 `portable` 便携模式）、开机自启写 `~/.config/autostart/rcgui.desktop`、挂载页自动检测 `/dev/fuse` 与 `fusermount3`/`fusermount`、文件/目录打开走 `xdg-open`、窗口图标同步应用全新「云窗界面」强调色图标、Slint 图标组件自动切换跨平台通用符号避免缺字方框。
+  - 新增 `packaging/core-manifest-linux.json`（钉死 `gulp79/rclone-extra v1.76.0-extra` 与官方 `v1.76.0` 的 Linux x64 哈希与许可证）和 `scripts/build-linux.sh`，并在 GitHub Actions `ci.yml` / `release.yml` 新增 Linux 构建测试与自动发布：`RCGUI-<version>-linux-x64-portable.tar.gz` 与 `RCGUI-<version>-linux-x64.deb`。
 - 文件页支持上传文件夹：工具栏与空白区右键菜单各多一个「上传文件夹」入口，
   系统选择器原生支持一次多选多个文件夹（拖拽本来就支持）。目录由既有的
   `sync/copy` 递归分支与插件目录展开处理，顶层文件夹名保留。
@@ -185,6 +188,7 @@
 
 ### Changed
 
+- 版本号升到 **0.4.0**（次版本位）：新增完整 Linux x64 桌面端构建、测试与 `.tar.gz` / `.deb` 发行包。
 - 版本号升到 **0.3.9**（补丁位）：v0.3.8 发布后，本轮统一重设计应用图标并重做首页文档。
 - 应用图标全面重设计为「云窗界面」并统一全端视觉：可执行文件、任务栏、系统托盘、安装向导
   （`icon_asset.rs` / `rcgui.ico`）、窗口标题栏（`AppMark`）与品牌矢量图（`docs/assets/brand.svg`）

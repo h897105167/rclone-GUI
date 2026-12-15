@@ -202,6 +202,72 @@ jobs:
       - name: cargo test -p plugin_it
         run: cargo test -p plugin_it -- --nocapture
 
+  linux:
+    name: Linux 编译、测试与打包冒烟
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Linux 窗口与字体开发头
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - name: 缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-linux-
+            ${{ runner.os }}-cargo-
+
+      - name: 拉取并校验随包插件（Linux）
+        run: bash ./scripts/build-linux.sh --plugins-only
+
+      - name: cargo check（Linux）
+        run: cargo check --workspace --all-targets --locked
+
+      - name: cargo test（Linux）
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: 构建与打包 Linux 便携包及 deb
+        run: bash ./scripts/build-linux.sh --skip-plugins
+
+      - name: 验证 Linux 产物结构
+        run: |
+          set -eu
+          ls -lh dist/RCGUI-*-linux-x64-portable.tar.gz dist/RCGUI-*-linux-x64.deb dist/SHA256SUMS-linux
+          (cd dist && sha256sum -c SHA256SUMS-linux)
+          dpkg-deb --info dist/RCGUI-*-linux-x64.deb | head -25
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package-smoke
+          path: |
+            dist/RCGUI-*-linux-x64-portable.tar.gz
+            dist/RCGUI-*-linux-x64.deb
+            dist/SHA256SUMS-linux
+          if-no-files-found: error
+          retention-days: 7
+
   published-core-proof:
     name: 已发布便携包内核证明（v0.3.6）
     runs-on: windows-latest
