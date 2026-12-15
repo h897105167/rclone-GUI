@@ -137,15 +137,16 @@ pub fn validate(task: &SyncTask) -> Result<()> {
 /// 粗判本地目录和远程路径是不是同一处，或者一个在另一个里面。
 ///
 /// 远程是别的机器上的目录，正常情况下无法和本地比较；能比出来的只有两种明显错误：
-/// 字符串完全一样（用户把远程路径抄成本地路径），以及远程路径写成绝对盘符且是本地的子目录。
+/// 字符串完全一样（用户把远程路径抄成本地路径），以及远程路径写成绝对路径且是本地的子目录。
 fn same_place(local: &str, remote_path: &str, remote: &str) -> bool {
     let norm = |s: &str| {
         s.replace('/', "\\")
             .trim_end_matches('\\')
             .to_ascii_lowercase()
     };
+    let raw_tail = remote.split_once(':').map(|(_, p)| p).unwrap_or(remote_path);
     let l = norm(local);
-    let r = norm(remote_path);
+    let r = norm(raw_tail);
     if l.is_empty() || r.is_empty() {
         return false;
     }
@@ -153,7 +154,9 @@ fn same_place(local: &str, remote_path: &str, remote: &str) -> bool {
         return true;
     }
     // 只有远程路径本身像本地绝对路径时才做包含判断，避免把 gdrive:photos 误判。
-    let absolute = r.len() > 2 && r.as_bytes()[1] == b':' || remote.starts_with("\\\\");
+    let absolute = (r.len() > 2 && r.as_bytes()[1] == b':')
+        || raw_tail.starts_with('/')
+        || remote.starts_with("\\\\");
     absolute && (l.starts_with(&format!("{r}\\")) || r.starts_with(&format!("{l}\\")))
 }
 
