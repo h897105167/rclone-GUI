@@ -694,7 +694,11 @@ impl CapProvider for HostCaps {
             "fs.search_exe" => {
                 let name = Self::p_str(&params, "name");
                 let name = if name.is_empty() {
-                    "rclone.exe".to_string()
+                    if cfg!(windows) {
+                        "rclone.exe".to_string()
+                    } else {
+                        "rclone".to_string()
+                    }
                 } else {
                     name
                 };
@@ -1093,13 +1097,18 @@ impl CapProvider for HostCaps {
             "env.info" => Ok(json!({
                 "gui_version": env!("CARGO_PKG_VERSION"),
                 "arch": std::env::consts::ARCH,
-                "os": "windows",
+                "os": std::env::consts::OS,
                 "elevated": crate::is_elevated(),
                 "data_dir": config::data_dir().display().to_string(),
                 "temp_dir": std::env::temp_dir().display().to_string(),
+                "home": std::env::var("HOME")
+                    .or_else(|_| std::env::var("USERPROFILE"))
+                    .unwrap_or_default(),
                 "localappdata": std::env::var("LOCALAPPDATA").unwrap_or_default(),
                 "programfiles": std::env::var("ProgramFiles").unwrap_or_default(),
-                "userprofile": std::env::var("USERPROFILE").unwrap_or_default(),
+                "userprofile": std::env::var("USERPROFILE")
+                    .or_else(|_| std::env::var("HOME"))
+                    .unwrap_or_default(),
                 "process_id": std::process::id(),
             })),
 
@@ -1482,9 +1491,12 @@ fn search_exe(want: &str, depth: usize, budget: Duration) -> Vec<String> {
     let mut scanned: usize = 0;
 
     // ---- 1) PATH ----
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in path.split(';').filter(|s| !s.trim().is_empty()) {
-            let p = Path::new(dir).join(want);
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            if dir.as_os_str().is_empty() {
+                continue;
+            }
+            let p = dir.join(want);
             if p.is_file() {
                 record_hit(&p, &mut hits, &mut seen);
             }
@@ -1498,12 +1510,17 @@ fn search_exe(want: &str, depth: usize, budget: Duration) -> Vec<String> {
         "ProgramFiles(x86)",
         "LOCALAPPDATA",
         "USERPROFILE",
+        "HOME",
     ] {
         if let Ok(v) = std::env::var(var) {
             if !v.trim().is_empty() {
                 roots.push(PathBuf::from(v));
             }
         }
+    }
+    #[cfg(not(windows))]
+    for dir in ["/usr/local/bin", "/usr/bin"] {
+        roots.push(PathBuf::from(dir));
     }
     // ---- 3) 本地固定盘根目录 ----
     #[cfg(windows)]
@@ -1692,6 +1709,30 @@ fn pe_info(p: &Path) -> Result<(String, String, String, String)> {
             break;
         }
         read += n;
+    }
+    if read >= 20 && &head[0..4] == b"\x7fELF" {
+        let bits = match head[4] {
+            2 => "ELF64",
+            1 => "ELF32",
+            _ => "ELF?",
+        };
+        let machine = match head[5] {
+            2 => u16::from_be_bytes([head[18], head[19]]),
+            _ => u16::from_le_bytes([head[18], head[19]]),
+        };
+        let arch = match machine {
+            0x003E => "amd64",
+            0x00B7 => "arm64",
+            0x0003 => "x86",
+            0x0028 => "arm",
+            _ => "unknown",
+        };
+        return Ok((
+            format!("{bits} / {arch} / elf"),
+            arch.to_string(),
+            "elf".to_string(),
+            bits.to_string(),
+        ));
     }
     if read < 64 || &head[0..2] != b"MZ" {
         bail!("{}", rcgui_i18n::t("缺少 MZ 头"));
@@ -2162,6 +2203,43 @@ mod stop_order_tests {
         ];
         sort_for_stop(&mut entries, |started| *started);
         assert_eq!(handles(&entries), vec!["teldrive#1", "postgres#9"]);
+    }
+
+    #[test]
+    fn pe_info_parses_elf64_amd64_and_arm64() {
+        let dir = std::env::temp_dir().join(format!("rcgui-elf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut amd64 = [0u8; 64];
+        amd64[0..4].copy_from_slice(b"\x7fELF");
+        amd64[4] = 2;
+        amd64[5] = 1;
+        amd64[18..20].copy_from_slice(&0x003Eu16.to_le_bytes());
+        let p1 = dir.join("teldrive-amd64");
+        std::fs::write(&p1, amd64).unwrap();
+        let v1 = pe_info_json(&p1.display().to_string());
+        assert_eq!(v1["ok"], true);
+        assert_eq!(v1["machine"], "amd64");
+        assert_eq!(v1["bits"], "ELF64");
+        assert_eq!(v1["subsystem"], "elf");
+
+        let mut arm64 = [0u8; 64];
+        arm64[0..4].copy_from_slice(b"\x7fELF");
+        arm64[4] = 2;
+        arm64[5] = 1;
+        arm64[18..20].copy_from_slice(&0x00B7u16.to_le_bytes());
+        let p2 = dir.join("teldrive-arm64");
+        std::fs::write(&p2, arm64).unwrap();
+        let v2 = pe_info_json(&p2.display().to_string());
+        assert_eq!(v2["ok"], true);
+        assert_eq!(v2["machine"], "arm64");
+
+        let p3 = dir.join("not-a-bin");
+        std::fs::write(&p3, b"plain text").unwrap();
+        let v3 = pe_info_json(&p3.display().to_string());
+        assert_eq!(v3["ok"], false);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

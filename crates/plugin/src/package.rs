@@ -107,14 +107,15 @@ impl PluginJson {
             bail!("{}", rcgui_i18n::t("plugin.json 缺少 entry_file"));
         }
         // 与 [`crate::config::PluginConfig::validate`] 一致：WASI 插件不挑平台，
-        // `any`（或不填）与 `windows` 都放行，其余拒绝。
+        // `any`（或不填）与当前宿主系统都放行，其余拒绝。
         let platform = self.platform.trim();
-        if !platform.is_empty() && platform != "windows" && platform != "any" {
+        let host_os = std::env::consts::OS;
+        if !platform.is_empty() && platform != host_os && platform != "any" {
             bail!(
                 "{}",
                 rcgui_i18n::f(
-                    "插件声明的平台不受支持：{}（仅支持 windows / any）",
-                    &[&(platform)]
+                    "插件声明的平台不受支持：{}（仅支持 {} / any）",
+                    &[&(platform), &(host_os)]
                 )
             );
         }
@@ -697,7 +698,7 @@ mod tests {
     fn validate_accepts_good_manifest() {
         let mut p = pj("com.example.p", "1.0.4");
         p.min_gui_version = "2.0.0".into();
-        p.platform = "windows".into();
+        p.platform = std::env::consts::OS.into();
         assert!(p.validate().is_ok());
     }
 
@@ -715,8 +716,8 @@ mod tests {
         p.entry_file = String::new();
         assert!(p.validate().is_err(), "缺少 entry_file 应报错");
         let mut p = pj("com.example.p", "1.0.0");
-        p.platform = "linux".into();
-        assert!(p.validate().is_err(), "非 windows 平台应报错");
+        p.platform = if cfg!(windows) { "linux" } else { "windows" }.into();
+        assert!(p.validate().is_err(), "非本机平台应报错");
     }
 
     #[test]

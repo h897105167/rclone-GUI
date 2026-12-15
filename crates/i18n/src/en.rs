@@ -555,7 +555,7 @@ pub static EN: &[(&str, &str)] = &[
     ("插件包内文件名是 Windows 设备名: {}", "Plugin package file name is a Windows device name: {}"),
     ("插件包条目过多（{} 个，上限 {}）", "Too many entries in the plugin package ({}, limit {})"),
     ("插件单轮执行超过 {} 秒，已放弃等待（插件线程会继续跑到自行返回或 fuel 耗尽）", "A plugin round ran longer than {} seconds and was abandoned (the plugin thread keeps going until it returns or its fuel runs out)"),
-    ("插件声明的平台不受支持：{}（仅支持 windows / any）", "Plugin declares an unsupported platform: {} (only windows / any are supported)"),
+    ("插件声明的平台不受支持：{}（仅支持 {} / any）", "Plugin declares an unsupported platform: {} (only {} / any are supported)"),
     ("插件执行线程异常退出: {}", "Plugin execution thread exited unexpectedly: {}"),
     ("插件执行超出资源上限，已中止（可能存在死循环或过度计算）\n插件 stderr: {}", "Plugin exceeded the resource limit and was aborted (there may be an infinite loop or excessive computation)\nPlugin stderr: {}"),
     ("插件文件校验失败: {}\n  期望 {}\n  实际 {}", "Plugin file verification failed: {}\n  Expected {}\n  Actual {}"),
