@@ -149,6 +149,35 @@ struct ProcEntry {
     keep_on_exit: bool,
 }
 
+/// 插件子进程的停止优先级：**后启先停**（LIFO）。
+///
+/// 先比启动时刻（`started` 大的先停）；同一瞬间启动的（`Instant` 的精度内
+/// 分不出先后）再比句柄里的 `#<序号>`，序号大的先停。插件通常是先起便携
+/// 数据库、再起依赖它的服务，按这个顺序收尾，服务不会对着已经被杀的数据库
+/// 刷 `5432 connection refused`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct StopRank {
+    started: Instant,
+    seq: u64,
+}
+
+/// 从登记信息算出停止优先级。序号取句柄最后一个 `#` 之后的十进制数；
+/// 解析不出来按 0 算（只影响同一瞬间启动的进程之间的先后）。
+fn stop_rank(started: Instant, handle: &str) -> StopRank {
+    let seq = handle
+        .rsplit_once('#')
+        .and_then(|(_, seq)| seq.parse::<u64>().ok())
+        .unwrap_or(0);
+    StopRank { started, seq }
+}
+
+/// 把待终止的插件子进程按后启先停排好。
+fn sort_for_stop<T>(entries: &mut [(String, T)], started: impl Fn(&T) -> Instant) {
+    entries.sort_by(|(handle_a, a), (handle_b, b)| {
+        stop_rank(started(b), handle_b).cmp(&stop_rank(started(a), handle_a))
+    });
+}
+
 static PROCS: Mutex<Option<HashMap<String, ProcEntry>>> = Mutex::new(None);
 static PROC_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -161,7 +190,7 @@ fn procs_lock() -> std::sync::MutexGuard<'static, Option<HashMap<String, ProcEnt
 /// **刻意不调用 wasm**：退出路径上任何一次 await 都可能拖住退出（历史上踩过），
 /// 所以插件在 `proc.start` 时就把「要不要留」告诉宿主，宿主自己记账。
 pub fn stop_plugin_procs_on_exit() {
-    let taken: Vec<(String, ProcEntry)> = {
+    let mut taken: Vec<(String, ProcEntry)> = {
         let mut g = procs_lock();
         let map = g.as_mut();
         match map {
@@ -185,6 +214,7 @@ pub fn stop_plugin_procs_on_exit() {
             }
         }
     };
+    sort_for_stop(&mut taken, |e| e.started);
     for (handle, mut e) in taken {
         let pid = e.child.id();
         let _ = e.child.kill();
@@ -193,6 +223,7 @@ pub fn stop_plugin_procs_on_exit() {
         {
             let mut cmd = std::process::Command::new("taskkill.exe");
             cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+            no_window(&mut cmd);
             let _ = cmd.output();
         }
         let _ = handle;
@@ -204,7 +235,7 @@ pub fn stop_plugin_procs_on_exit() {
 /// 与 [`stop_plugin_procs_on_exit`] 的区别：这里**不看** `keep_on_exit` ——
 /// 插件都要被删掉了，它拉起的进程不该继续留着。
 pub fn stop_plugin_procs(plugin_id: &str) {
-    let taken: Vec<(String, ProcEntry)> = {
+    let mut taken: Vec<(String, ProcEntry)> = {
         let mut g = procs_lock();
         let Some(m) = g.as_mut() else { return };
         let keys: Vec<String> = m
@@ -216,6 +247,7 @@ pub fn stop_plugin_procs(plugin_id: &str) {
             .filter_map(|k| m.remove(&k).map(|e| (k, e)))
             .collect()
     };
+    sort_for_stop(&mut taken, |e| e.started);
     for (handle, mut e) in taken {
         let pid = e.child.id();
         let _ = e.child.kill();
@@ -224,6 +256,7 @@ pub fn stop_plugin_procs(plugin_id: &str) {
         {
             let mut cmd = std::process::Command::new("taskkill.exe");
             cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+            no_window(&mut cmd);
             let _ = cmd.output();
         }
         eprintln!("[plugin] 已停止插件子进程 {handle}（PID {pid}）");
@@ -2072,5 +2105,66 @@ mod upload_temp_tests {
         assert!(!path.exists(), "临时副本离开作用域就该消失");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod stop_order_tests {
+    use super::*;
+
+    fn handles(entries: &[(String, Instant)]) -> Vec<&str> {
+        entries.iter().map(|(handle, _)| handle.as_str()).collect()
+    }
+
+    #[test]
+    fn later_started_plugin_proc_is_stopped_first() {
+        let base = Instant::now();
+        let mut entries = vec![
+            ("teldrive#1".to_string(), base),
+            ("teldrive#2".to_string(), base + Duration::from_millis(5)),
+            ("teldrive#3".to_string(), base + Duration::from_millis(10)),
+        ];
+        sort_for_stop(&mut entries, |started| *started);
+        assert_eq!(
+            handles(&entries),
+            vec!["teldrive#3", "teldrive#2", "teldrive#1"]
+        );
+    }
+
+    #[test]
+    fn same_instant_is_ordered_by_handle_sequence_descending() {
+        let same = Instant::now();
+        let mut entries = vec![
+            ("teldrive#2".to_string(), same),
+            ("teldrive#10".to_string(), same),
+            ("teldrive#9".to_string(), same),
+        ];
+        sort_for_stop(&mut entries, |started| *started);
+        assert_eq!(
+            handles(&entries),
+            vec!["teldrive#10", "teldrive#9", "teldrive#2"]
+        );
+    }
+
+    #[test]
+    fn time_takes_precedence_over_sequence() {
+        let base = Instant::now();
+        let mut entries = vec![
+            ("postgres#9".to_string(), base),
+            ("teldrive#1".to_string(), base + Duration::from_millis(1)),
+        ];
+        sort_for_stop(&mut entries, |started| *started);
+        assert_eq!(handles(&entries), vec!["teldrive#1", "postgres#9"]);
+    }
+
+    #[test]
+    fn handle_without_a_numeric_sequence_sorts_last_on_a_tie() {
+        let same = Instant::now();
+        let mut entries = vec![
+            ("plugin#manual".to_string(), same),
+            ("plugin#7".to_string(), same),
+        ];
+        sort_for_stop(&mut entries, |started| *started);
+        assert_eq!(handles(&entries), vec!["plugin#7", "plugin#manual"]);
     }
 }
