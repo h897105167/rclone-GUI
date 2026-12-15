@@ -2150,11 +2150,11 @@ mod stop_order_tests {
     fn time_takes_precedence_over_sequence() {
         let base = Instant::now();
         let mut entries = vec![
-            ("postgres#1".to_string(), base),
-            ("postgres#9".to_string(), base + Duration::from_millis(1)),
+            ("postgres#9".to_string(), base),
+            ("teldrive#1".to_string(), base + Duration::from_millis(1)),
         ];
         sort_for_stop(&mut entries, |started| *started);
-        assert_eq!(handles(&entries), vec!["postgres#9", "postgres#1"]);
+        assert_eq!(handles(&entries), vec!["teldrive#1", "postgres#9"]);
     }
 
     #[test]
