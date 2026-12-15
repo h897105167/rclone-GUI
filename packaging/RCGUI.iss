@@ -16,7 +16,7 @@
 
 #define AppName "RCGUI"
 #define AppPublisher "h897105167"
-#define AppUrl "https://github.com/h897105167/rclone_gui_windows"
+#define AppUrl "https://github.com/h897105167/rclone-GUI"
 
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"

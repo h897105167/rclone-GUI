@@ -7,8 +7,8 @@ body:
     attributes:
       value: |
         这个 issue 只是**审核的起点，不是收录本身**。收录要改
-        [`docs/store/index.json`](https://github.com/h897105167/rclone_gui_windows/blob/main/docs/store/index.json)，流程见
-        [docs/store/README.md](https://github.com/h897105167/rclone_gui_windows/blob/main/docs/store/README.md)：
+        [`docs/store/index.json`](https://github.com/h897105167/rclone-GUI/blob/main/docs/store/index.json)，流程见
+        [docs/store/README.md](https://github.com/h897105167/rclone-GUI/blob/main/docs/store/README.md)：
         先开这个 issue 拿到初审结论，再提 PR 改索引。**不要上传 zip 或任何可执行文件**，
         下载地址必须是插件仓库自己的 GitHub Release。
 

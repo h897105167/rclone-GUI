@@ -8,13 +8,13 @@
 
 **Native, Lightweight Desktop Frontend for [rclone](https://rclone.org/) on Windows & Linux (Rust + Slint · No WebView)**
 
-[![Release](https://img.shields.io/github/v/release/h897105167/rclone_gui_windows?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone_gui_windows/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone_gui_windows/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone_gui_windows/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Release](https://img.shields.io/github/v/release/h897105167/rclone-GUI?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone-GUI/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone-GUI/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone-GUI/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
-[![Downloads](https://img.shields.io/github/downloads/h897105167/rclone_gui_windows/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone_gui_windows/releases)
-[![Plugin Store](https://img.shields.io/badge/Plugin%20Store-GitHub%20Pages-0EA5E9?style=flat-square&logo=githubpages&logoColor=white)](https://h897105167.github.io/rclone_gui_windows/store/)
+[![Downloads](https://img.shields.io/github/downloads/h897105167/rclone-GUI/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone-GUI/releases)
+[![Plugin Store](https://img.shields.io/badge/Plugin%20Store-GitHub%20Pages-0EA5E9?style=flat-square&logo=githubpages&logoColor=white)](https://h897105167.github.io/rclone-GUI/store/)
 
 <br/>
 
@@ -37,7 +37,7 @@
 **RCGUI** 是一款专为 Windows 10 / 11 打造的原生 [rclone](https://rclone.org/) 桌面前端，使用 **Rust + [Slint](https://slint.dev)** 构建。不内嵌 WebView 浏览器内核，所有窗口与控件由 Slint 原生绘制，通过 rclone 自身的 RC API 完成连接、传输、挂载与服务管理。
 
 > [!NOTE]
-> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases) 为准**（当前代码树版本 **0.4.0**，新增 Linux x64 便携包与 `.deb` 安装包；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
+> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases) 为准**（当前代码树版本 **0.4.1**，支持 Windows 与 Linux x64；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
 
 > 💡 **设计重点**：
 > - **原生界面，无 WebView**：纯 Rust + Slint 渲染，支持深浅主题、4 套强调色与托盘/任务栏图标实时联动；
@@ -113,7 +113,7 @@
 
 RCGUI 通过内嵌的 `wasm32-wasip1` 沙箱支持独立插件扩展，插件可声明自己的交互面板、权限清单（`kv` / `ui` / `fs` / `http` / `proc` / `net` / `rclone` / `env`）以及随软件启停钩子；所有插件包在拉取与解压前都会强制校验 SHA-256。
 
-- **在线插件商店页**：[https://h897105167.github.io/rclone_gui_windows/store/](https://h897105167.github.io/rclone_gui_windows/store/)
+- **在线插件商店页**：[https://h897105167.github.io/rclone-GUI/store/](https://h897105167.github.io/rclone-GUI/store/)
 - **当前收录插件**：
 
 | 插件 | 简介 | 分发方式 | 仓库 |
@@ -183,7 +183,7 @@ docs/             架构文档、插件协议、商店静态页与索引、版�
 
 ## 🚀 下载与安装
 
-前往 **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** 获取最新 Windows / Linux x64 发布包：
+前往 **[GitHub Releases](https://github.com/h897105167/rclone-GUI/releases)** 获取最新 Windows / Linux x64 发布包：
 
 | 发行包 | 文件名格式 | 特点与数据目录 |
 | :--- | :--- | :--- |
@@ -224,8 +224,8 @@ docs/             架构文档、插件协议、商店静态页与索引、版�
 **Windows**（x64、Rust MSVC 工具链、`rustup target add wasm32-wasip1`）：
 
 ```powershell
-git clone https://github.com/h897105167/rclone_gui_windows.git
-cd rclone_gui_windows
+git clone https://github.com/h897105167/rclone-GUI.git
+cd rclone-GUI
 
 # 自动拉取校验锁清单中的插件与 rclone 内核并编译 Release 版本
 .\scripts\build.ps1 -Release
@@ -234,8 +234,8 @@ cd rclone_gui_windows
 **Linux**（x64、Rust 工具链、基础窗口与字体开发头 `libxkbcommon-dev libfontconfig1-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev pkg-config`）：
 
 ```bash
-git clone https://github.com/h897105167/rclone_gui_windows.git
-cd rclone_gui_windows
+git clone https://github.com/h897105167/rclone-GUI.git
+cd rclone-GUI
 
 # 自动拉取校验插件与 Linux rclone 内核，编译并产出 .tar.gz 与 .deb
 bash ./scripts/build-linux.sh
@@ -292,12 +292,12 @@ rclone-gui.exe --upload -- <本地文件或文件夹路径...>
 
 ## 🤝 参与贡献
 
-欢迎通过 [Issues](https://github.com/h897105167/rclone_gui_windows/issues) 反馈问题、提出建议或提交插件，也欢迎直接发起 [Pull Request](https://github.com/h897105167/rclone_gui_windows/pulls)。改动前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)，确保遵循进程安全边界与版本措辞规范。
+欢迎通过 [Issues](https://github.com/h897105167/rclone-GUI/issues) 反馈问题、提出建议或提交插件，也欢迎直接发起 [Pull Request](https://github.com/h897105167/rclone-GUI/pulls)。改动前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)，确保遵循进程安全边界与版本措辞规范。
 
 ### 🙏 贡献者
 
-<a href="https://github.com/h897105167/rclone_gui_windows/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=h897105167/rclone_gui_windows" alt="RCGUI GitHub 贡献者列表" />
+<a href="https://github.com/h897105167/rclone-GUI/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=h897105167/rclone-GUI" alt="RCGUI GitHub 贡献者列表" />
 </a>
 
 ---
@@ -306,11 +306,11 @@ rclone-gui.exe --upload -- <本地文件或文件夹路径...>
 
 ## ⭐ Star 历史 (Star History)
 
-<a href="https://www.star-history.com/#h897105167/rclone_gui_windows&Date">
+<a href="https://www.star-history.com/#h897105167/rclone-GUI&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date&amp;theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" />
-    <img alt="RCGUI Star History" src="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date&amp;theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date" />
+    <img alt="RCGUI Star History" src="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date" width="100%" />
   </picture>
 </a>
 

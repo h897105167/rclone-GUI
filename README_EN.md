@@ -8,13 +8,13 @@
 
 **Windows & Linux (x64) · Rust + [Slint](https://slint.dev) · No WebView · Managed Core & WASI Plugins**
 
-[![Release](https://img.shields.io/github/v/release/h897105167/rclone_gui_windows?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone_gui_windows/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone_gui_windows/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone_gui_windows/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone_gui_windows/releases)
+[![Release](https://img.shields.io/github/v/release/h897105167/rclone-GUI?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone-GUI/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone-GUI/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone-GUI/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
-[![Downloads](https://img.shields.io/github/downloads/h897105167/rclone_gui_windows/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone_gui_windows/releases)
-[![Plugin Store](https://img.shields.io/badge/Plugin%20Store-GitHub%20Pages-0EA5E9?style=flat-square&logo=githubpages&logoColor=white)](https://h897105167.github.io/rclone_gui_windows/store/)
+[![Downloads](https://img.shields.io/github/downloads/h897105167/rclone-GUI/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone-GUI/releases)
+[![Plugin Store](https://img.shields.io/badge/Plugin%20Store-GitHub%20Pages-0EA5E9?style=flat-square&logo=githubpages&logoColor=white)](https://h897105167.github.io/rclone-GUI/store/)
 
 <br/>
 
@@ -37,7 +37,7 @@
 **RCGUI** is a native Windows 10 / 11 desktop front end for [rclone](https://rclone.org/), built with **Rust** and **[Slint](https://slint.dev)**. There is no embedded browser or WebView: the UI is rendered natively and communicates with rclone over rclone's own RC API.
 
 > [!NOTE]
-> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)** (current tree version: **0.4.0**, adding native Linux x64 `.tar.gz` and `.deb` packages; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
+> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases)** (current tree version: **0.4.1**, supporting Windows & Linux x64; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
 
 > 💡 **Design Highlights**:
 > - **Native UI, Zero WebView**: Rust + Slint rendering with light/dark themes, 4 accent colors, and unified anti-aliased app/tray/titlebar iconography;
@@ -105,7 +105,7 @@ Safety invariants (see [`AGENTS.md`](AGENTS.md) & [`docs/ARCHITECTURE.md`](docs/
 
 RCGUI hosts `wasm32-wasip1` plugins with explicit capability grants (`kv`, `ui`, `fs`, `http`, `proc`, `net`, `rclone`, `env`), declarative Slint panels, and mandatory SHA-256 verification.
 
-- **Plugin Store Page**: [https://h897105167.github.io/rclone_gui_windows/store/](https://h897105167.github.io/rclone_gui_windows/store/)
+- **Plugin Store Page**: [https://h897105167.github.io/rclone-GUI/store/](https://h897105167.github.io/rclone-GUI/store/)
 
 | Plugin | Description | Distribution | Repository |
 | :--- | :--- | :--- | :--- |
@@ -170,7 +170,7 @@ docs/             Architecture, plugin spec, store static site, versioning, and 
 
 ## 🚀 Download & Install
 
-Get the latest Windows & Linux x64 builds from **[GitHub Releases](https://github.com/h897105167/rclone_gui_windows/releases)**:
+Get the latest Windows & Linux x64 builds from **[GitHub Releases](https://github.com/h897105167/rclone-GUI/releases)**:
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
@@ -198,8 +198,8 @@ Every push, PR, and scheduled daily run executes `.github/workflows/ci.yml` (`ca
 Requirements: Windows 10/11 x64, Rust MSVC toolchain, and `rustup target add wasm32-wasip1`.
 
 ```powershell
-git clone https://github.com/h897105167/rclone_gui_windows.git
-cd rclone_gui_windows
+git clone https://github.com/h897105167/rclone-GUI.git
+cd rclone-GUI
 .\scripts\build.ps1 -Release
 ```
 
@@ -251,8 +251,8 @@ rclone-gui.exe --upload -- <paths...>
 
 Issues, plugin submissions, and Pull Requests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md) before opening a PR.
 
-<a href="https://github.com/h897105167/rclone_gui_windows/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=h897105167/rclone_gui_windows" alt="RCGUI Contributors" />
+<a href="https://github.com/h897105167/rclone-GUI/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=h897105167/rclone-GUI" alt="RCGUI Contributors" />
 </a>
 
 ---
@@ -261,11 +261,11 @@ Issues, plugin submissions, and Pull Requests are welcome. Please read [`CONTRIB
 
 ## ⭐ Star History
 
-<a href="https://www.star-history.com/#h897105167/rclone_gui_windows&Date">
+<a href="https://www.star-history.com/#h897105167/rclone-GUI&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date&amp;theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" />
-    <img alt="RCGUI Star History" src="https://api.star-history.com/svg?repos=h897105167/rclone_gui_windows&amp;type=Date" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date&amp;theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date" />
+    <img alt="RCGUI Star History" src="https://api.star-history.com/svg?repos=h897105167/rclone-GUI&amp;type=Date" width="100%" />
   </picture>
 </a>
 

@@ -282,7 +282,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = 'v0.3.6'
-          $repo = 'h897105167/rclone_gui_windows'
+          $repo = 'h897105167/rclone-GUI'
           $base = "https://github.com/$repo/releases/download/$tag"
           $asset = "RCGUI-$($tag.Substring(1))-windows-x64-portable.zip"
           $download = Join-Path $env:RUNNER_TEMP 'rcgui-published-download'

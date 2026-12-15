@@ -8,7 +8,7 @@
 > [`../README.md`](../README.md) 的「快速开始」，构建细节看 [`RELEASE.md`](RELEASE.md)。
 > 保留原文是为了留下决策过程，不要拿它当现状引用。
 
-> 生成时间：2026-10-17 · 仓库：`D:\work\Documents\projects\rclone_gui_windows`
+> 生成时间：2026-10-17 · 仓库：`D:\work\Documents\projects\rclone-GUI`
 > 分支 `main` · HEAD `c6e328a` · 工作树**干净** · 与 `origin/main` 完全同步（0 ahead / 0 behind）
 
 ---
@@ -38,7 +38,7 @@ f3873b9 refactor: 改造为 RCGUI（只连外部 RC，不托管 rclone 进程）
 a463f90 fix(app): 彻底移除 job_list/job_status 轮询…（重构前基线）
 ```
 
-远端：https://github.com/h897105167/rclone_gui_windows
+远端：https://github.com/h897105167/rclone-GUI
 
 ---
 

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        提之前请先看 [docs/ARCHITECTURE.md](https://github.com/h897105167/rclone_gui_windows/blob/main/docs/ARCHITECTURE.md) 的分层表和
+        提之前请先看 [docs/ARCHITECTURE.md](https://github.com/h897105167/rclone-GUI/blob/main/docs/ARCHITECTURE.md) 的分层表和
         「现在 vs 目标」——有些东西已经在开发排期里，有些则明确不属于 RCGUI 的范围
         （例如：把界面换成 webview、在外部端点模式下接管进程、给官方 rclone 加原生后端）。
   - type: textarea
