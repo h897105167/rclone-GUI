@@ -1016,6 +1016,21 @@ pub(crate) async fn call_plugin(
 ) -> Result<Value> {
     let (dir, cfg) =
         loaded_config(id).ok_or_else(|| anyhow!("{}", rcgui_i18n::f("找不到插件 {}", &[&(id)])))?;
+    call_plugin_loaded(ctx, id, &dir, &cfg, action, extra).await
+}
+
+/// 目录与配置已经校验过时调一次插件：不再读一遍 `config.json`。
+///
+/// 自启动的已连接分支靠这个入口直接调用 [`connected_autostart_targets_in`] 挑出的
+/// 候选，避免再走一次 `loaded_config`（那是按 id 现查目录，查不到就又变成静默跳过）。
+pub(crate) async fn call_plugin_loaded(
+    ctx: &Arc<Ctx>,
+    id: &str,
+    dir: &Path,
+    cfg: &PluginConfig,
+    action: &str,
+    extra: Value,
+) -> Result<Value> {
     let mut params = json!({
         "action": action,
         // 必须是合并过声明式默认值的有效表单：插件看到的要和界面显示的一致，
@@ -1030,7 +1045,7 @@ pub(crate) async fn call_plugin(
             }
         }
     }
-    let out = call_entry(ctx, id, &dir, &cfg, params)
+    let out = call_entry(ctx, id, dir, cfg, params)
         .await
         .map_err(|e| anyhow!("{e:#}"))?;
     // result.body 是插件的业务返回；没有 body 时按空对象处理
@@ -2210,13 +2225,116 @@ pub async fn run_action(
     Ok(())
 }
 
+/// 插件自启动这次要不要真的叫醒它。
+///
+/// 离线（`!rc_ready`）保持老行为：所有已启用、有面板、校验通过的插件都收到一次
+/// `autostart`，这是插件拉起自己那份 rclone 的唯一入口。
+///
+/// 已经连上（`rc_ready`）时只叫醒 `plugin_setting.on_start` 里明确写了 `autostart`
+/// 的插件（例如 teldrive 的「随软件启停」）：连接已经建立，这时把每个面板插件都跑
+/// 一遍既拖慢启动，也可能被某个插件顺手改掉用户正在用的端点。
+fn should_autostart(on_start: &str, rc_ready: bool) -> bool {
+    !rc_ready || on_start.trim() == "autostart"
+}
+
+/// 自启动回包里的 `rc` 要不要应用：只在**还没连上**的时候应用。
+///
+/// 已经连上时忽略它：不写 `cfg.rclone.*`、不触发重连。用户此刻正在用的端点必须留住。
+fn should_apply_autostart_rc(rc_ready: bool) -> bool {
+    !rc_ready
+}
+
+/// 已连接（`rc_ready == true`）时的自启动候选：只从**已启用的目录插件**里挑，
+/// 且必须显式声明 `plugin_setting.on_start == "autostart"`。
+///
+/// 为什么不能复用 [`scan_rows`]：它会枚举插件目录，并对每个单文件 `.wasm` 调
+/// `load_manifest()`（见 `scan_rows` 第 3 段）。已连接的启动路径上，那些没声明
+/// 自启动、甚至已被禁用的旧式单文件插件本来就不该被唤醒，更不该在开机时真的去
+/// 编译它们的模块。这里只按 id 定向检查目录：不枚举、不碰 `.wasm`。
+fn connected_autostart_targets_in(
+    root: &Path,
+    enabled: &std::collections::HashMap<String, bool>,
+    gui_version: &str,
+) -> Vec<(String, PathBuf, PluginConfig)> {
+    let mut ids: Vec<&String> = enabled
+        .iter()
+        .filter(|(_, on)| **on)
+        .map(|(id, _)| id)
+        .collect();
+    // 排一遍序：开机时的调用顺序固定，不随 HashMap 的遍历顺序变化。
+    ids.sort();
+    let mut out = Vec::new();
+    for id in ids {
+        let dir = root.join(plugin_host::config::sanitize_dir_name(id));
+        // 目录 + config.json 才算插件包；单文件 `.wasm` 在这里天然被排除。
+        if !dir.is_dir() || plugin_host::config::ConfigFileNames::detect(&dir).is_none() {
+            continue;
+        }
+        // 完整校验（check.sha256 / min_gui_version / 控件声明…）走和面板同一条路。
+        let Ok((cfg, _report)) = bundle::load_from_dir(&dir, gui_version) else {
+            continue;
+        };
+        if cfg.id != *id || cfg.plugin_setting.controls.is_empty() {
+            continue;
+        }
+        if !should_autostart(&cfg.plugin_setting.on_start, true) {
+            continue;
+        }
+        out.push((id.clone(), dir, cfg));
+    }
+    out
+}
+
 /// 触发插件自启动（宿主只负责按插件的回复去连接 rclone）。
-pub async fn autostart(ctx: &Arc<Ctx>, ui: &slint::Weak<crate::MainWindow>) {
+///
+/// `rc_ready`：这次启动时 rclone 端点是否已经连上，判定见 [`should_autostart`]。
+/// 插件抛错一律照实报出来，不静默。
+pub async fn autostart(ctx: &Arc<Ctx>, ui: &slint::Weak<crate::MainWindow>, rc_ready: bool) {
+    autostart_in(ctx, ui, rc_ready, &plugins_dir()).await;
+}
+
+/// [`autostart`] 的实现。`root` 显式传入，隔离测试才能指向临时插件目录。
+async fn autostart_in(
+    ctx: &Arc<Ctx>,
+    ui: &slint::Weak<crate::MainWindow>,
+    rc_ready: bool,
+    root: &Path,
+) {
     let enabled = ctx
         .cfg
         .lock()
         .map(|c| c.plugin_enabled.clone())
         .unwrap_or_default();
+
+    // 已连接：只定向唤醒声明了 `autostart` 的目录插件。
+    // 不能走 `scan_rows`：那一步会为了列出旧式单文件插件去 `load_manifest()`，
+    // 等于在启动时把无关（甚至已禁用）的 wasm 编译一遍。
+    if rc_ready {
+        let targets = connected_autostart_targets_in(root, &enabled, &gui_version());
+        for (id, dir, cfg) in targets {
+            match call_plugin_loaded(ctx, &id, &dir, &cfg, "autostart", Value::Null).await {
+                Ok(body) => {
+                    if let Some((kind, msg)) = apply_body(ctx, &id, &body) {
+                        crate::toast(ui, kind, msg);
+                    }
+                    if body.get("rc").is_some() {
+                        // 已经连上了还回 rc：记一笔就丢，绝不改写连接配置、不触发重连。
+                        eprintln!("插件 {id} 自启动回了 rc，但 rclone 已经连上，已忽略");
+                    }
+                }
+                Err(e) => {
+                    // 插件抛错（wasm 校验失败、能力被拒、轮次超限…）同样不能静默：
+                    // 用户视角就是「自动启动什么都没发生」。
+                    eprintln!("插件 {id} 自启动失败: {e:#}");
+                    crate::toast(ui, 2, format!("插件 {id} 自启动失败: {e:#}"));
+                }
+            }
+        }
+        return;
+    }
+
+    // 离线：保持基线行为——扫全部插件都叫醒一次，插件可以借机拉起自己那份
+    // rclone 并回 `body.rc`，由宿主去连接。
     let rows = scan_rows(ctx).await;
     for r in rows {
         if !r.has_panel || !r.verified {
@@ -2230,11 +2348,13 @@ pub async fn autostart(ctx: &Arc<Ctx>, ui: &slint::Weak<crate::MainWindow>) {
                 if let Some((kind, msg)) = apply_body(ctx, &r.id, &body) {
                     crate::toast(ui, kind, msg);
                 }
-                if let Err(e) = apply_rc(ctx, ui, &body, false).await {
-                    // 自动连接失败以前只写 stderr：用户看到的是「rclone 起来了但界面离线」，
-                    // 完全不知道原因。这条路径必须可见。
-                    eprintln!("自动连接失败: {e:#}");
-                    crate::toast(ui, 2, format!("自动连接失败: {e:#}"));
+                if should_apply_autostart_rc(rc_ready) {
+                    if let Err(e) = apply_rc(ctx, ui, &body, false).await {
+                        // 自动连接失败以前只写 stderr：用户看到的是「rclone 起来了但界面离线」，
+                        // 完全不知道原因。这条路径必须可见。
+                        eprintln!("自动连接失败: {e:#}");
+                        crate::toast(ui, 2, format!("自动连接失败: {e:#}"));
+                    }
                 }
             }
             Err(e) => {
@@ -2970,5 +3090,225 @@ mod tests {
             "表单里留的是最后一次敲进去的内容"
         );
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 已连接时只叫醒 `plugin_setting.on_start` 里明确写了 `autostart` 的插件。
+    ///
+    /// 这条判定是这次修的重点：以前 `main.rs` 把它关在 `if !ready` 里，默认托管内核
+    /// 一连上，声明了自启动的插件（teldrive 的「随软件启停」）就再也没被叫醒过。
+    #[test]
+    fn a_live_connection_only_wakes_plugins_that_declare_autostart() {
+        assert!(should_autostart("autostart", true));
+        assert!(
+            should_autostart("  autostart\t", true),
+            "首尾空白不影响判定"
+        );
+        for other in ["", "get", "auto_start", "start_rclone", "AutoStart"] {
+            assert!(!should_autostart(other, true), "{other:?} 不该被唤醒");
+        }
+    }
+
+    /// 离线时保持老行为：不管 on_start 写了什么，面板插件都叫醒一次。
+    #[test]
+    fn an_offline_start_keeps_calling_every_panel_plugin() {
+        for on_start in ["", "get", "autostart", "start_rclone"] {
+            assert!(should_autostart(on_start, false), "{on_start:?} 离线时照旧");
+        }
+    }
+
+    /// 已经连上时，插件回包里的 rc 一律不应用；离线时才允许宿主按它去连接。
+    #[test]
+    fn an_autostart_reply_may_only_rewrite_the_connection_while_offline() {
+        assert!(should_apply_autostart_rc(false));
+        assert!(!should_apply_autostart_rc(true));
+    }
+
+    /// 启动流程必须无视 ready 都走到自启动，并且把 ready 传进去。
+    ///
+    /// 结构断言的理由同 `every_install_entry_restores_the_backup`：门控一旦被加回去，
+    /// 功能会静默失效，没有别的测试会红。
+    #[test]
+    fn startup_calls_autostart_with_ready_instead_of_guarding_it() {
+        let main_src = include_str!("main.rs").replace("\r\n", "\n");
+        assert!(
+            main_src.contains("plugins::autostart(&ctx, &ui, ready).await;"),
+            "1.4 阶段要带着 ready 调 autostart"
+        );
+        assert!(
+            !main_src.contains("if !ready {\n        plugins::autostart"),
+            "不能再把自启动关在 `if !ready` 里面"
+        );
+    }
+
+    // ---------------- 已连接分支：定向挑选候选，不碰单文件 wasm ----------------
+
+    /// 每个测试一个隔离目录，跑完自己删。
+    fn temp_dir(tag: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "rcgui-autostart-{tag}-{}-{stamp}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 造一个能过 `bundle::load_from_dir` 的最小插件包。
+    ///
+    /// `bad_hash` 只改 `check.sha256` 里 `config.json` 那一行，用来验证校验失败
+    /// 的包不会被当成自启动候选。
+    fn write_package(
+        root: &Path,
+        dir: &str,
+        id: &str,
+        on_start: &str,
+        panel: bool,
+        bad_hash: bool,
+    ) {
+        let d = root.join(dir);
+        std::fs::create_dir_all(&d).unwrap();
+        let controls = if panel {
+            json!([{ "kind": "status", "key": "run", "label": "状态", "lamp": true }])
+        } else {
+            json!([])
+        };
+        let cfg = json!({
+            "id": id,
+            "name": id,
+            "version": "0.1.0",
+            "entry": "main.wasm",
+            "capabilities": [],
+            "plugin_setting": { "version": 2, "on_start": on_start, "controls": controls },
+        });
+        std::fs::write(d.join("config.json"), serde_json::to_vec(&cfg).unwrap()).unwrap();
+        std::fs::write(d.join("main.wasm"), b"\0asm\x01\0\0\0").unwrap();
+        let mut lines = Vec::new();
+        for name in ["config.json", "main.wasm"] {
+            let sha = plugin_host::zip::sha256_file(&d.join(name)).unwrap();
+            let sha = if bad_hash && name == "config.json" {
+                "0".repeat(64)
+            } else {
+                sha
+            };
+            lines.push(format!("{sha}  {name}"));
+        }
+        std::fs::write(d.join("check.sha256"), lines.join("\n")).unwrap();
+    }
+
+    /// 只有「已启用 + 目录包 + 校验通过 + 有面板 + 显式 on_start=autostart」才命中。
+    #[test]
+    fn only_enabled_directory_plugins_that_declare_autostart_are_targets() {
+        use std::collections::HashMap;
+        let root = temp_dir("targets");
+        write_package(&root, "good", "good", "autostart", true, false);
+        write_package(&root, "padded", "padded", "  autostart ", true, false);
+        write_package(&root, "off", "off", "autostart", true, false);
+        write_package(&root, "nopanel", "nopanel", "autostart", false, false);
+        write_package(&root, "wrongstart", "wrongstart", "get", true, false);
+        write_package(&root, "emptystart", "emptystart", "", true, false);
+        write_package(&root, "tampered", "tampered", "autostart", true, true);
+        // 目录叫 renamed、config.json 里写的是别的 id：宿主不认这种包。
+        write_package(&root, "renamed", "other-id", "autostart", true, false);
+        // 旧式单文件插件：既不是目录，也没有 config.json。
+        std::fs::write(root.join("legacy.wasm"), b"\0asm\x01\0\0\0").unwrap();
+
+        let enabled: HashMap<String, bool> = [
+            ("good", true),
+            ("padded", true),
+            ("off", false),
+            ("nopanel", true),
+            ("wrongstart", true),
+            ("emptystart", true),
+            ("tampered", true),
+            ("renamed", true),
+            ("legacy", true),
+        ]
+        .iter()
+        .map(|(id, on)| ((*id).to_string(), *on))
+        .collect();
+
+        let hits = connected_autostart_targets_in(&root, &enabled, &gui_version());
+        let ids: Vec<&str> = hits.iter().map(|(id, _, _)| id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec!["good", "padded"],
+            "只该命中声明了 autostart 的启用目录插件，且按 id 排序"
+        );
+        assert!(
+            hits.iter()
+                .all(|(_, dir, cfg)| dir.is_dir() && !cfg.id.is_empty()),
+            "命中的必须是目录包"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 造一个够用的真实 `Ctx`：自启动用得到的几项由参数给，其余照 `main()` 里
+    /// 同一套廉价构造填默认值——不 mock，走的还是线上那份 `Ctx`。
+    fn test_ctx(enabled: &[(&str, bool)], host: Arc<plugin_host::PluginHost>) -> Arc<Ctx> {
+        let dir = temp_dir("ctx");
+        let mut cfg = crate::config::AppConfig::default();
+        cfg.plugin_enabled = enabled
+            .iter()
+            .map(|(id, on)| ((*id).to_string(), *on))
+            .collect();
+        Arc::new(Ctx {
+            rc: Arc::new(crate::RcState::new()),
+            files_mkdir: tokio::sync::Mutex::new(()),
+            file_history: std::sync::Mutex::default(),
+            connect_gate: tokio::sync::Mutex::new(()),
+            verified_connection: std::sync::Mutex::new(None),
+            host,
+            store: Arc::new(KvStore::new(dir.join("plugins"))),
+            progress: Arc::new(caps::ProgressHub::default()),
+            cfg: Arc::new(std::sync::Mutex::new(cfg)),
+            http_restart: Arc::new(tokio::sync::Notify::new()),
+            remotes_cache: Arc::new(std::sync::Mutex::new(Vec::new())),
+            providers: crate::providers::Providers::default(),
+            mounts_cache: Arc::new(std::sync::Mutex::new(Vec::new())),
+            pending_mounts: Arc::new(std::sync::Mutex::new(Vec::new())),
+            cancelled_mounts: Arc::new(std::sync::Mutex::new(Vec::new())),
+            serves_cache: Arc::new(std::sync::Mutex::new(Vec::new())),
+            last_bwlimit: Arc::new(std::sync::Mutex::new(String::new())),
+            speed_meter: Arc::new(std::sync::Mutex::new(None)),
+            visible: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            pending_import: Arc::new(std::sync::Mutex::new(None)),
+            http_server: Arc::new(tokio::sync::Mutex::new(None)),
+            hub: Arc::new(crate::state::Hub::new()),
+            usage_at: Arc::new(std::sync::Mutex::new(None)),
+            drives: Arc::new(crate::state::DriveProbe::default()),
+            op_hints: Arc::new(std::sync::Mutex::new(Default::default())),
+            tasks_done: Arc::new(std::sync::Mutex::new(Vec::new())),
+            tasks_live: Arc::new(std::sync::Mutex::new(None)),
+            failed_reported: Arc::new(std::sync::Mutex::new(Default::default())),
+            maint: Arc::new(crate::maintenance::Maintenance::new()),
+            type_choices: Arc::new(std::sync::Mutex::new(Default::default())),
+        })
+    }
+
+    /// 已连接的启动路径不能借道 `scan_rows`：它会对目录里的单文件 `.wasm` 调
+    /// `load_manifest()`，把无关（甚至已禁用）的模块白编译一遍（Codex 复现的问题）。
+    #[test]
+    fn a_connected_autostart_never_loads_a_legacy_single_file_wasm() {
+        let root = temp_dir("legacy");
+        std::fs::write(root.join("legacy.wasm"), b"\0asm\x01\0\0\0").unwrap();
+        let host = Arc::new(plugin_host::PluginHost::new().expect("wasm 引擎"));
+        // 即便它在配置里被标成启用，单文件 `.wasm` 也不是「声明了 autostart 的目录插件」。
+        let ctx = test_ctx(&[("legacy", true)], host.clone());
+        let ui: slint::Weak<crate::MainWindow> = Default::default();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(autostart_in(&ctx, &ui, true, &root));
+        assert_eq!(
+            host.cache_stats().0,
+            0,
+            "已连接的启动路径不该加载任何单文件 wasm"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

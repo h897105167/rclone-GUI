@@ -16,9 +16,9 @@
       "id": "teldrive",
       "name": "Teldrive",
       "repo": "https://github.com/h897105167/rcgui-plugin-teldrive",
-      "tag": "v0.3.0",
-      "asset": "teldrive-0.3.0.zip",
-      "sha256": "f14d231150b1e5a9f96fc573961b34eeec51b0a14b8114b1075415e8cba8ef1d",
+      "tag": "v0.4.2",
+      "asset": "teldrive-0.4.2.zip",
+      "sha256": "918adc035be6449426f4136545ec8d00380f12296e81ea4526cd74f4c4b67817",
       "dir": "teldrive"
     }
   ]
