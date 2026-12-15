@@ -144,7 +144,10 @@ fn same_place(local: &str, remote_path: &str, remote: &str) -> bool {
             .trim_end_matches('\\')
             .to_ascii_lowercase()
     };
-    let raw_tail = remote.split_once(':').map(|(_, p)| p).unwrap_or(remote_path);
+    let raw_tail = remote
+        .split_once(':')
+        .map(|(_, p)| p)
+        .unwrap_or(remote_path);
     let l = norm(local);
     let r = norm(raw_tail);
     if l.is_empty() || r.is_empty() {
