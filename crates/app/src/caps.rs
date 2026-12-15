@@ -2125,7 +2125,10 @@ mod stop_order_tests {
             ("teldrive#3".to_string(), base + Duration::from_millis(10)),
         ];
         sort_for_stop(&mut entries, |started| *started);
-        assert_eq!(handles(&entries), vec!["teldrive#3", "teldrive#2", "teldrive#1"]);
+        assert_eq!(
+            handles(&entries),
+            vec!["teldrive#3", "teldrive#2", "teldrive#1"]
+        );
     }
 
     #[test]
@@ -2137,7 +2140,10 @@ mod stop_order_tests {
             ("teldrive#9".to_string(), same),
         ];
         sort_for_stop(&mut entries, |started| *started);
-        assert_eq!(handles(&entries), vec!["teldrive#10", "teldrive#9", "teldrive#2"]);
+        assert_eq!(
+            handles(&entries),
+            vec!["teldrive#10", "teldrive#9", "teldrive#2"]
+        );
     }
 
     #[test]
