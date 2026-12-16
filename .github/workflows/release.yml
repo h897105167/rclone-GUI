@@ -233,12 +233,102 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build-linux:
-    name: 构建 Linux 发布件
-    runs-on: ubuntu-latest
+  build-windows-arm64:
+    name: 构建 Windows ARM64 发布件
+    runs-on: windows-11-arm
     outputs:
       version: ${{ steps.ver.outputs.version }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 读版本并核对 tag
+        id: ver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $toml = Get-Content -LiteralPath Cargo.toml -Raw
+          if ($toml -notmatch '(?ms)^\[workspace\.package\](.*?)(?=^\[|\z)') {
+            throw "Cargo.toml 里找不到 [workspace.package] 段。"
+          }
+          $block = $Matches[1]
+          if ($block -notmatch '(?m)^\s*version\s*=\s*"([^"]+)"') {
+            throw "[workspace.package] 里找不到 version。"
+          }
+          $version = $Matches[1]
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+            if ($tag -ne "v$version") {
+              throw "tag 是 $tag，Cargo.toml 里是 $version。"
+            }
+          }
+          Write-Host "版本：$version"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - name: 缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-win-arm64-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-win-arm64-
+
+      - name: 取插件（哈希不符即失败）
+        run: ./scripts/fetch_plugins.ps1
+
+      - name: 格式化检查
+        timeout-minutes: 10
+        run: cargo fmt --all -- --check
+
+      - name: 测试（Windows ARM64）
+        timeout-minutes: 45
+        run: cargo test --workspace --locked
+
+      - name: 打包 Windows ARM64 便携版
+        run: ./scripts/build-release.ps1 -Arch arm64 -SkipPlugins -SkipInstaller
+
+      - name: 检查 Windows ARM64 产物
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.ver.outputs.version }}"
+          $portable = "dist\RCGUI-$version-windows-arm64-portable.zip"
+          if (-not (Test-Path -LiteralPath $portable)) { throw "缺少产物：$portable" }
+          Get-Content -LiteralPath dist\SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rcgui-${{ steps.ver.outputs.version }}-windows-arm64
+          path: |
+            dist/RCGUI-*-windows-arm64-portable.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  build-linux:
+    name: 构建 ${{ matrix.label }} 发布件
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux x64
+            runner: ubuntu-latest
+            arch: x64
+          - label: Linux ARM64
+            runner: ubuntu-24.04-arm
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -291,43 +381,42 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-rclone-GUI-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-linux-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-rclone-GUI-cargo-linux-
-            ${{ runner.os }}-rclone-GUI-cargo-
+            ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-linux-${{ matrix.arch }}-
 
       - name: 拉取并校验随包插件（Linux）
-        run: bash ./scripts/build-linux.sh --plugins-only
+        run: bash ./scripts/build-linux.sh --arch ${{ matrix.arch }} --plugins-only
 
       - name: 格式化检查
         run: cargo fmt --all -- --check
 
-      - name: 测试（Linux）
+      - name: 测试（Linux ${{ matrix.arch }}）
         run: cargo test --workspace --locked
 
-      - name: 打包 Linux（tar.gz 与 deb）
-        run: bash ./scripts/build-linux.sh --skip-plugins
+      - name: 打包 Linux ${{ matrix.arch }}（tar.gz 与 deb）
+        run: bash ./scripts/build-linux.sh --arch ${{ matrix.arch }} --skip-plugins
 
-      - name: 核对 Linux 校验和
+      - name: 核对 Linux ${{ matrix.arch }} 校验和
         run: |
           set -eu
-          (cd dist && sha256sum -c SHA256SUMS-linux)
-          dpkg-deb --info dist/RCGUI-${{ steps.ver.outputs.version }}-linux-x64.deb
+          (cd dist && sha256sum -c SHA256SUMS-linux-${{ matrix.arch }})
+          dpkg-deb --info dist/RCGUI-${{ steps.ver.outputs.version }}-linux-${{ matrix.arch }}.deb
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rcgui-${{ steps.ver.outputs.version }}-linux-x64
+          name: rcgui-${{ steps.ver.outputs.version }}-linux-${{ matrix.arch }}
           path: |
-            dist/RCGUI-*-linux-x64-portable.tar.gz
-            dist/RCGUI-*-linux-x64.deb
-            dist/SHA256SUMS-linux
+            dist/RCGUI-*-linux-${{ matrix.arch }}-portable.tar.gz
+            dist/RCGUI-*-linux-${{ matrix.arch }}.deb
+            dist/SHA256SUMS-linux-${{ matrix.arch }}
           if-no-files-found: error
           retention-days: 14
 
-  # 只有 tag 才创建 Release，等 Windows 与 Linux 全部通过后统一发版。
+  # 只有 tag 才创建 Release，等 Windows (x64/ARM64) 与 Linux (x64/ARM64) 全部通过后统一发版。
   publish:
-    name: 创建 Release（Windows + Linux）
-    needs: [build, build-linux]
+    name: 创建 Release（Windows + Linux x64/ARM64）
+    needs: [build, build-windows-arm64, build-linux]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -341,7 +430,17 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: rcgui-${{ needs.build-linux.outputs.version }}-linux-x64
+          name: rcgui-${{ needs.build.outputs.version }}-windows-arm64
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rcgui-${{ needs.build.outputs.version }}-linux-x64
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rcgui-${{ needs.build.outputs.version }}-linux-arm64
           path: release-assets
 
       - name: 合并 SHA256SUMS 并创建 Release
@@ -352,19 +451,25 @@ jobs:
           VERSION="${{ needs.build.outputs.version }}"
           TAG="${{ github.ref_name }}"
           cd release-assets
-          rm -f SHA256SUMS SHA256SUMS-linux
+          rm -f SHA256SUMS SHA256SUMS-linux*
           sha256sum \
             "RCGUI-${VERSION}-windows-x64-setup.exe" \
             "RCGUI-${VERSION}-windows-x64-portable.zip" \
+            "RCGUI-${VERSION}-windows-arm64-portable.zip" \
             "RCGUI-${VERSION}-linux-x64-portable.tar.gz" \
             "RCGUI-${VERSION}-linux-x64.deb" \
+            "RCGUI-${VERSION}-linux-arm64-portable.tar.gz" \
+            "RCGUI-${VERSION}-linux-arm64.deb" \
             > SHA256SUMS
           cat SHA256SUMS
           gh release create "$TAG" \
             "RCGUI-${VERSION}-windows-x64-setup.exe" \
             "RCGUI-${VERSION}-windows-x64-portable.zip" \
+            "RCGUI-${VERSION}-windows-arm64-portable.zip" \
             "RCGUI-${VERSION}-linux-x64-portable.tar.gz" \
             "RCGUI-${VERSION}-linux-x64.deb" \
+            "RCGUI-${VERSION}-linux-arm64-portable.tar.gz" \
+            "RCGUI-${VERSION}-linux-arm64.deb" \
             "SHA256SUMS" \
             --title "RCGUI ${VERSION}" \
             --notes-file ../docs/CHANGELOG.md \

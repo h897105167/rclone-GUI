@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# RCGUI Linux x64 构建与打包脚本
+# RCGUI Linux 构建与打包脚本（自动识别 x64 / arm64，也可用 --arch 指定）
 # 产出：
-#   dist/RCGUI-<version>-linux-x64-portable.tar.gz
-#   dist/RCGUI-<version>-linux-x64.deb
-#   dist/SHA256SUMS-linux
+#   dist/RCGUI-<version>-linux-<arch>-portable.tar.gz
+#   dist/RCGUI-<version>-linux-<arch>.deb
+#   dist/SHA256SUMS-linux-<arch>
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 SOURCE_KEY="${RCGUI_CORE_SOURCE:-}"
+ARCH=""
 SKIP_BUILD=0
 SKIP_PLUGINS=0
 SKIP_DEB=0
@@ -20,6 +21,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --source)
       SOURCE_KEY="$2"
+      shift 2
+      ;;
+    --arch)
+      ARCH="$2"
       shift 2
       ;;
     --skip-build)
@@ -45,6 +50,32 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -z "$ARCH" ]]; then
+  case "$(uname -m)" in
+    x86_64|amd64) ARCH="x64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
+    *)
+      echo "不支持的 Linux 架构: $(uname -m)（支持 x64 / arm64）" >&2
+      exit 2
+      ;;
+  esac
+fi
+
+case "$ARCH" in
+  x64)
+    DEB_ARCH="amd64"
+    CORE_MANIFEST="packaging/core-manifest-linux.json"
+    ;;
+  arm64)
+    DEB_ARCH="arm64"
+    CORE_MANIFEST="packaging/core-manifest-linux-arm64.json"
+    ;;
+  *)
+    echo "未知 --arch: $ARCH（仅支持 x64 / arm64）" >&2
+    exit 2
+    ;;
+esac
+
 VERSION="$(python3 - <<'PY'
 import re
 toml = open("Cargo.toml", encoding="utf-8").read()
@@ -55,7 +86,7 @@ assert vm, "Cargo.toml 缺少 version"
 print(vm.group(1))
 PY
 )"
-echo "=== RCGUI Linux x64 构建（版本 $VERSION） ==="
+echo "=== RCGUI Linux ${ARCH} 构建（版本 $VERSION） ==="
 
 # 1. 拉取并校验随包 WASI 插件
 if [[ "$SKIP_PLUGINS" -eq 0 ]]; then
@@ -123,16 +154,17 @@ if [[ "$PLUGINS_ONLY" -eq 1 ]]; then
   exit 0
 fi
 
-# 2. 拉取并校验 Linux x64 rclone 内核
-echo ">>> 拉取并校验 Linux x64 rclone 内核（packaging/core-manifest-linux.json）"
+# 2. 拉取并校验 Linux rclone 内核
+echo ">>> 拉取并校验 Linux ${ARCH} rclone 内核（${CORE_MANIFEST}）"
 CORE_DIR="$ROOT_DIR/target/release/core"
 mkdir -p "$CORE_DIR"
-python3 - "$SOURCE_KEY" "$CORE_DIR" <<'PY'
+python3 - "$SOURCE_KEY" "$CORE_DIR" "$CORE_MANIFEST" <<'PY'
 import hashlib, json, os, shutil, stat, subprocess, sys, tempfile, urllib.request, zipfile
 
 want_source = sys.argv[1]
 core_dir = sys.argv[2]
-manifest = json.load(open("packaging/core-manifest-linux.json", encoding="utf-8"))
+manifest_path = sys.argv[3]
+manifest = json.load(open(manifest_path, encoding="utf-8"))
 source_key = want_source or manifest["default_source"]
 if source_key not in manifest["sources"]:
     raise SystemExit(f"未知内核来源: {source_key}")
@@ -214,7 +246,7 @@ echo ">>> 验证二进制版本: $("$BIN" --version)"
 # 4. 组装便携版目录与 .tar.gz
 DIST="$ROOT_DIR/dist"
 mkdir -p "$DIST"
-STAGE_NAME="RCGUI-${VERSION}-linux-x64-portable"
+STAGE_NAME="RCGUI-${VERSION}-linux-${ARCH}-portable"
 STAGE="$DIST/$STAGE_NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/core" "$STAGE/assets/plugins" "$STAGE/licenses"
@@ -266,13 +298,13 @@ EOF
 chmod 0755 "$STAGE/install-desktop.sh"
 touch "$STAGE/portable"
 
-TARBALL="$DIST/RCGUI-${VERSION}-linux-x64-portable.tar.gz"
+TARBALL="$DIST/RCGUI-${VERSION}-linux-${ARCH}-portable.tar.gz"
 rm -f "$TARBALL"
 tar -C "$DIST" -czf "$TARBALL" "$STAGE_NAME"
 echo ">>> 生成便携包: $TARBALL"
 
 # 5. 生成 Debian/Ubuntu .deb 安装包
-DEB_OUT="$DIST/RCGUI-${VERSION}-linux-x64.deb"
+DEB_OUT="$DIST/RCGUI-${VERSION}-linux-${ARCH}.deb"
 if [[ "$SKIP_DEB" -eq 0 ]] && command -v dpkg-deb >/dev/null 2>&1; then
   DEB_ROOT="$DIST/deb-staging"
   rm -rf "$DEB_ROOT"
@@ -305,7 +337,7 @@ Package: rcgui
 Version: ${VERSION}
 Section: net
 Priority: optional
-Architecture: amd64
+Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_KB}
 Depends: libc6, libxkbcommon0, libfontconfig1
 Recommends: fuse3, xdg-utils
@@ -323,12 +355,13 @@ EOF
 fi
 
 # 6. 生成 Linux SHA256SUMS
+SUMS_FILE="SHA256SUMS-linux-${ARCH}"
 (
   cd "$DIST"
-  FILES=("RCGUI-${VERSION}-linux-x64-portable.tar.gz")
-  if [[ -f "RCGUI-${VERSION}-linux-x64.deb" ]]; then
-    FILES+=("RCGUI-${VERSION}-linux-x64.deb")
+  FILES=("RCGUI-${VERSION}-linux-${ARCH}-portable.tar.gz")
+  if [[ -f "RCGUI-${VERSION}-linux-${ARCH}.deb" ]]; then
+    FILES+=("RCGUI-${VERSION}-linux-${ARCH}.deb")
   fi
-  sha256sum "${FILES[@]}" > SHA256SUMS-linux
-  cat SHA256SUMS-linux
+  sha256sum "${FILES[@]}" > "$SUMS_FILE"
+  cat "$SUMS_FILE"
 )

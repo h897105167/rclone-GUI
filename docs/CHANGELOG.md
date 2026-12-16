@@ -24,6 +24,12 @@
 
 ### Added
 
+- **新增 ARM64（aarch64）原生支持（Linux ARM64 & Windows ARM64）**：
+  - 新增 `packaging/core-manifest-linux-arm64.json`（钉死 `gulp79/rclone-extra v1.76.0-extra` 与官方 `v1.76.0` 的 Linux ARM64 哈希与许可证）与 `packaging/core-manifest-windows-arm64.json`（默认使用带 `teldrive` 后端与 WinFsp `cmount` 的 `tgdrive/rclone v1.76.0` 原生 Windows ARM64 构建，另含官方原版来源）。
+  - `scripts/build-linux.sh` 支持自动识别 `x64` / `arm64`（或 `--arch` 指定），输出对应架构的 `.tar.gz` 与 `Architecture: arm64` `.deb`；`scripts/build-release.ps1` 与 `packaging/RCGUI.iss` 支持 `-Arch arm64`。
+  - `crates/app/build.rs`、`crates/app/src/core.rs`、`crates/app/src/update.rs` 补全 Windows/Linux ARM64 架构探测、rclone 下载与自更新包名匹配；全量官方 WASI 插件（`imagehost v0.7.1`、`kvault v0.3.2`、`teldrive v0.5.0`）原生支持 x64 与 ARM64。
+  - GitHub Actions `ci.yml` 与 `release.yml` 新增 `ubuntu-24.04-arm`（Linux ARM64）与 `windows-11-arm`（Windows ARM64）原生构建测试与自动发布：`RCGUI-<version>-linux-arm64-portable.tar.gz`、`RCGUI-<version>-linux-arm64.deb`、`RCGUI-<version>-windows-arm64-portable.zip`。
+- **Linux 插件宿主能力与官方插件全量 Linux 适配（v0.4.2）**：`env.info` 上报真实操作系统与 `home`、`fs.pe_info` 支持 ELF32/ELF64 架构解析、插件 `platform` 校验按当前宿主系统匹配，并同步内置与商店索引至 `imagehost v0.7.1`、`kvault v0.3.2`、`teldrive v0.5.0`。
 - **新增 Linux x64 原生桌面版本**：支持 X11 与 Wayland，零 WebView / 零 GTK 依赖（Slint 软渲染 + XDG Desktop Portal 文件选择器）。
   - 平台原生适配：配置目录遵循 XDG（`~/.config/rcgui`，同样支持 `portable` 便携模式）、开机自启写 `~/.config/autostart/rcgui.desktop`、挂载页自动检测 `/dev/fuse` 与 `fusermount3`/`fusermount`、文件/目录打开走 `xdg-open`、窗口图标同步应用全新「云窗界面」强调色图标、Slint 图标组件自动切换跨平台通用符号避免缺字方框。
   - 新增 `packaging/core-manifest-linux.json`（钉死 `gulp79/rclone-extra v1.76.0-extra` 与官方 `v1.76.0` 的 Linux x64 哈希与许可证）和 `scripts/build-linux.sh`，并在 GitHub Actions `ci.yml` / `release.yml` 新增 Linux 构建测试与自动发布：`RCGUI-<version>-linux-x64-portable.tar.gz` 与 `RCGUI-<version>-linux-x64.deb`。

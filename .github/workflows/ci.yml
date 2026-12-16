@@ -203,9 +203,19 @@ jobs:
         run: cargo test -p plugin_it -- --nocapture
 
   linux:
-    name: Linux 编译、测试与打包冒烟
-    runs-on: ubuntu-latest
+    name: ${{ matrix.label }} 编译、测试与打包冒烟
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux x64
+            runner: ubuntu-latest
+            arch: x64
+          - label: Linux ARM64
+            runner: ubuntu-24.04-arm
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
 
@@ -234,37 +244,88 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-rclone-GUI-cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-linux-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-rclone-GUI-cargo-linux-
-            ${{ runner.os }}-rclone-GUI-cargo-
+            ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-linux-${{ matrix.arch }}-
 
       - name: 拉取并校验随包插件（Linux）
-        run: bash ./scripts/build-linux.sh --plugins-only
+        run: bash ./scripts/build-linux.sh --arch ${{ matrix.arch }} --plugins-only
 
-      - name: cargo check（Linux）
+      - name: cargo check（Linux ${{ matrix.arch }}）
         run: cargo check --workspace --all-targets --locked
 
-      - name: cargo test（Linux）
+      - name: cargo test（Linux ${{ matrix.arch }}）
         run: cargo test --workspace --locked --no-fail-fast
 
-      - name: 构建与打包 Linux 便携包及 deb
-        run: bash ./scripts/build-linux.sh --skip-plugins
+      - name: 构建与打包 Linux ${{ matrix.arch }} 便携包及 deb
+        run: bash ./scripts/build-linux.sh --arch ${{ matrix.arch }} --skip-plugins
 
-      - name: 验证 Linux 产物结构
+      - name: 验证 Linux ${{ matrix.arch }} 产物结构
         run: |
           set -eu
-          ls -lh dist/RCGUI-*-linux-x64-portable.tar.gz dist/RCGUI-*-linux-x64.deb dist/SHA256SUMS-linux
-          (cd dist && sha256sum -c SHA256SUMS-linux)
-          dpkg-deb --info dist/RCGUI-*-linux-x64.deb | head -25
+          ls -lh dist/RCGUI-*-linux-${{ matrix.arch }}-portable.tar.gz dist/RCGUI-*-linux-${{ matrix.arch }}.deb dist/SHA256SUMS-linux-${{ matrix.arch }}
+          (cd dist && sha256sum -c SHA256SUMS-linux-${{ matrix.arch }})
+          dpkg-deb --info dist/RCGUI-*-linux-${{ matrix.arch }}.deb | head -25
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-package-smoke
+          name: linux-${{ matrix.arch }}-package-smoke
           path: |
-            dist/RCGUI-*-linux-x64-portable.tar.gz
-            dist/RCGUI-*-linux-x64.deb
-            dist/SHA256SUMS-linux
+            dist/RCGUI-*-linux-${{ matrix.arch }}-portable.tar.gz
+            dist/RCGUI-*-linux-${{ matrix.arch }}.deb
+            dist/SHA256SUMS-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-arm64:
+    name: Windows ARM64 编译、测试与便携包冒烟
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - name: 缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-win-arm64-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-rclone-GUI-cargo-win-arm64-
+
+      - name: 校验 Windows ARM64 内核清单
+        run: ./scripts/fetch_core.ps1 -CheckManifest -Manifest packaging/core-manifest-windows-arm64.json
+
+      - name: 取插件（哈希不符即失败）
+        run: ./scripts/fetch_plugins.ps1
+
+      - name: cargo test（Windows ARM64）
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: 构建与打包 Windows ARM64 便携版
+        run: ./scripts/build-release.ps1 -Arch arm64 -SkipPlugins -SkipInstaller
+
+      - name: 验证 Windows ARM64 产物
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zips = @(Get-ChildItem dist -File -Filter 'RCGUI-*-windows-arm64-portable.zip')
+          if ($zips.Count -ne 1) { throw 'Expected one Windows ARM64 portable ZIP.' }
+          Get-Content dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-package-smoke
+          path: |
+            dist/RCGUI-*-windows-arm64-portable.zip
+            dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
 

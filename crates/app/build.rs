@@ -162,11 +162,19 @@ fn find_rc_exe() -> Option<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&bin) else {
             continue;
         };
+        let arches = if cfg!(target_arch = "aarch64") {
+            ["arm64", "x64"]
+        } else {
+            ["x64", "arm64"]
+        };
         for e in entries.flatten() {
-            let cand = e.path().join("x64").join("rc.exe");
-            if !cand.is_file() {
+            let Some(cand) = arches
+                .iter()
+                .map(|a| e.path().join(a).join("rc.exe"))
+                .find(|p| p.is_file())
+            else {
                 continue;
-            }
+            };
             let ver: Vec<u32> = e
                 .file_name()
                 .to_string_lossy()

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     打一个可发布的 RCGUI 版本：portable zip、安装包 exe、SHA256SUMS。
 
@@ -93,6 +93,7 @@ param(
     [string]$CoreZip = "",
     [string]$CoreSource = "",
     [string]$CoreDir = "",
+    [string]$Arch = "",
     # 额外排除的插件 id。清单里没有的插件本来就不会进包，这里只是排查时临时少打一个；
     # 写了个不存在的 id 不报错（清单才是白名单），但会在输出里说一声。
     [string[]]$ExcludePlugins = @()
@@ -259,25 +260,37 @@ $numericVersion = Get-NumericVersion $version
 $outDirPath = [System.IO.Path]::GetFullPath($(if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $repoRoot $OutDir }))
 $repoFull = [System.IO.Path]::GetFullPath($repoRoot)
 
+$arch = if ($Arch) {
+    $Arch.Trim().ToLowerInvariant()
+} elseif ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
+    "arm64"
+} else {
+    "x64"
+}
+if ($arch -ne "x64" -and $arch -ne "arm64") {
+    Fail "不支持的 Windows 架构 '$arch'（仅支持 x64 / arm64）。"
+}
+
 # 清单在这一步就要读：产物名带不带来源后缀取决于是不是 default_source，
 # 而名字必须在下载和构建之前定下来，否则后面每条失败信息报的路径都和实际产物对不上。
-$coreManifestPath = Join-Path $repoRoot "packaging\core-manifest.json"
+$coreManifestRel = if ($arch -eq "arm64") { "packaging\core-manifest-windows-arm64.json" } else { "packaging\core-manifest.json" }
+$coreManifestPath = Join-Path $repoRoot $coreManifestRel
 if (-not (Test-Path -LiteralPath $coreManifestPath)) {
-    Fail "找不到 packaging\core-manifest.json。内核的固定哈希就在这个文件里，没有它没法核对。"
+    Fail "找不到 $coreManifestRel。内核的固定哈希就在这个文件里，没有它没法核对。"
 }
 try {
     $coreManifest = Get-Content -LiteralPath $coreManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 } catch {
-    Fail "packaging\core-manifest.json 解析失败：$($_.Exception.Message)"
+    Fail "$coreManifestRel 解析失败：$($_.Exception.Message)"
 }
 if ($coreManifest.schema_version -ne 2) {
-    Fail "core-manifest.json 的 schema_version 应为 2，实际是 $($coreManifest.schema_version)。"
+    Fail "$coreManifestRel 的 schema_version 应为 2，实际是 $($coreManifest.schema_version)。"
 }
-if (-not $coreManifest.sources) { Fail "core-manifest.json 里没有 sources 段。" }
+if (-not $coreManifest.sources) { Fail "$coreManifestRel 里没有 sources 段。" }
 $sourceKeys = @($coreManifest.sources.PSObject.Properties.Name)
 $defaultSource = $coreManifest.default_source
 if (-not $defaultSource -or $sourceKeys -notcontains $defaultSource) {
-    Fail "core-manifest.json 的 default_source 是 '$defaultSource'，但 sources 里只有：$($sourceKeys -join ', ')。"
+    Fail "$coreManifestRel 的 default_source 是 '$defaultSource'，但 sources 里只有：$($sourceKeys -join ', ')。"
 }
 $sourceKey = if ($CoreSource) { $CoreSource } else { $defaultSource }
 if ($sourceKeys -notcontains $sourceKey) {
@@ -287,15 +300,15 @@ if ($sourceKeys -notcontains $sourceKey) {
 # 非默认来源的产物名带 -<来源>。两个用途：同一次版本能并排打出两个来源的包而不互相覆盖；
 # upstream 的包不可能被当成默认（增强版）包发出去。
 $artifactSuffix = if ($sourceKey -ne $defaultSource) { "-$sourceKey" } else { "" }
-$stagingName = "RCGUI-$version-windows-x64-portable$artifactSuffix"
+$stagingName = "RCGUI-$version-windows-$arch-portable$artifactSuffix"
 $stagingDir = Join-Path $outDirPath $stagingName
 $zipPath = Join-Path $outDirPath "$stagingName.zip"
-$setupPath = Join-Path $outDirPath "RCGUI-$version-windows-x64-setup$artifactSuffix.exe"
+$setupPath = Join-Path $outDirPath "RCGUI-$version-windows-$arch-setup$artifactSuffix.exe"
 # 校验和文件同理：两个来源都往 dist 打时，后跑的不能把前一个的 SHA256SUMS 覆盖掉。
 $sumsName = if ($artifactSuffix) { "SHA256SUMS$artifactSuffix" } else { "SHA256SUMS" }
 $sumsPath = Join-Path $outDirPath $sumsName
 
-Write-Step "版本 $version（数字版本 $numericVersion），内核来源 $sourceKey，产物目录 $outDirPath"
+Write-Step "版本 $version（数字版本 $numericVersion，架构 $arch），内核来源 $sourceKey，产物目录 $outDirPath"
 
 # ---- 1. 插件：按清单下载并校验 ----
 if (-not $SkipPlugins) {
@@ -332,7 +345,7 @@ $coreCandidates += (Join-Path $repoRoot "core")
 
 if (-not $SkipCore) {
     Write-Step "取 rclone 内核（固定版本 + sha256 校验）"
-    $fetchArgs = @{ Dest = "target\release\core"; Source = $sourceKey }
+    $fetchArgs = @{ Dest = "target\release\core"; Source = $sourceKey; Manifest = $coreManifestRel }
     if ($CoreZip) { $fetchArgs["LocalZip"] = $CoreZip }
     Invoke-Native { & (Join-Path $repoRoot "scripts\fetch_core.ps1") @fetchArgs } "fetch_core.ps1" "内核没通过校验，不要打包。"
 }
@@ -663,6 +676,7 @@ GitHub 的 windows 运行器预装了 Inno Setup 6，CI 上不需要额外安装
     $isccArgs = @(
         "/DAppVersion=$version"
         "/DAppVersionNumeric=$numericVersion"
+        "/DAppArch=$arch"
         "/DArtifactSuffix=$artifactSuffix"
         "/DSourceDir=$stagingDir"
         "/DOutputDir=$outDirPath"
