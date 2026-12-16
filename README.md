@@ -10,7 +10,7 @@
 
 [![Release](https://img.shields.io/github/v/release/h897105167/rclone-GUI?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone-GUI/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone-GUI/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone-GUI/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20(x64%20%2F%20ARM64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
 [![Downloads](https://img.shields.io/github/downloads/h897105167/rclone-GUI/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone-GUI/releases)
@@ -37,7 +37,7 @@
 **RCGUI** 是一款专为 Windows 10 / 11 打造的原生 [rclone](https://rclone.org/) 桌面前端，使用 **Rust + [Slint](https://slint.dev)** 构建。不内嵌 WebView 浏览器内核，所有窗口与控件由 Slint 原生绘制，通过 rclone 自身的 RC API 完成连接、传输、挂载与服务管理。
 
 > [!NOTE]
-> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases) 为准**（当前代码树版本 **0.4.1**，支持 Windows 与 Linux x64；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
+> **版本发布以 [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases) 为准**（当前代码树版本 **0.4.3**，支持 Windows 与 Linux 的 **x64 / ARM64** 架构；完整版本历史与措辞规则见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 与 [`docs/VERSIONING.md`](docs/VERSIONING.md)）。`v0.3.4` 仅保留 tag、未发布 Release 产物。
 
 > 💡 **设计重点**：
 > - **原生界面，无 WebView**：纯 Rust + Slint 渲染，支持深浅主题、4 套强调色与托盘/任务栏图标实时联动；

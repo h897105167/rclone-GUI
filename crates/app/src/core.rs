@@ -741,7 +741,9 @@ pub fn parse_version_line(text: &str) -> Result<String> {
 }
 
 /// 当前平台在 rclone 官方与增强版发布中的架构后缀。
-const PLATFORM_ARCH: &str = if cfg!(windows) {
+const PLATFORM_ARCH: &str = if cfg!(all(windows, target_arch = "aarch64")) {
+    "windows-arm64"
+} else if cfg!(windows) {
     "windows-amd64"
 } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
     "linux-arm64"

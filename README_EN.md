@@ -6,11 +6,11 @@
 
 ### Native, Lightweight Cross-Platform Desktop Frontend for [rclone](https://rclone.org/)
 
-**Windows & Linux (x64) · Rust + [Slint](https://slint.dev) · No WebView · Managed Core & WASI Plugins**
+**Windows & Linux (x64 / ARM64) · Rust + [Slint](https://slint.dev) · No WebView · Managed Core & WASI Plugins**
 
 [![Release](https://img.shields.io/github/v/release/h897105167/rclone-GUI?style=flat-square&logo=github&color=2563EB)](https://github.com/h897105167/rclone-GUI/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/h897105167/rclone-GUI/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI)](https://github.com/h897105167/rclone-GUI/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20(x64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20(x64%20%2F%20ARM64)-0078D4?style=flat-square&logo=linux&logoColor=white)](https://github.com/h897105167/rclone-GUI/releases)
 [![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Slint-DEA584?style=flat-square&logo=rust&logoColor=white)](https://slint.dev)
 [![Language](https://img.shields.io/badge/Language-zh--CN%20%7C%20en-8B5CF6?style=flat-square)](#features)
 [![Downloads](https://img.shields.io/github/downloads/h897105167/rclone-GUI/total?style=flat-square&logo=github)](https://github.com/h897105167/rclone-GUI/releases)
@@ -37,7 +37,7 @@
 **RCGUI** is a native Windows 10 / 11 desktop front end for [rclone](https://rclone.org/), built with **Rust** and **[Slint](https://slint.dev)**. There is no embedded browser or WebView: the UI is rendered natively and communicates with rclone over rclone's own RC API.
 
 > [!NOTE]
-> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases)** (current tree version: **0.4.1**, supporting Windows & Linux x64; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
+> **Published builds live on [GitHub Releases](https://github.com/h897105167/rclone-GUI/releases)** (current tree version: **0.4.3**, supporting Windows & Linux on **x64 / ARM64**; full history and release rules are documented in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md)). `v0.3.4` has a tag without a Release and is not a shipped build.
 
 > 💡 **Design Highlights**:
 > - **Native UI, Zero WebView**: Rust + Slint rendering with light/dark themes, 4 accent colors, and unified anti-aliased app/tray/titlebar iconography;

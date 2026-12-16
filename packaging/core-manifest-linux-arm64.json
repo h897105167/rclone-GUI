@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "default_source": "extra",
+  "notes": [
+    "Linux ARM64 (aarch64) 受管内核锁清单，与 packaging/core-manifest-linux.json 对应同一组版本（extra 默认、upstream 官方原版）。",
+    "asset_sha256 取自 GitHub Release API digest；许可证 COPYING 单独拉取并用 license_sha256 校验。"
+  ],
+  "sources": {
+    "extra": {
+      "display_name": "rclone-extra（gulp79 增强内核，Linux ARM64 默认）",
+      "project": "gulp79/rclone-extra",
+      "fork_of": "rclone",
+      "version": "v1.76.0-extra",
+      "upstream_version": "v1.76.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "release_url": "https://github.com/gulp79/rclone-extra/releases/tag/v1.76.0-extra",
+      "asset_name": "rclone-linux-arm64.zip",
+      "asset_url": "https://github.com/gulp79/rclone-extra/releases/download/v1.76.0-extra/rclone-linux-arm64.zip",
+      "asset_url_prefix": "https://github.com/gulp79/rclone-extra/releases/download/",
+      "asset_sha256": "93e57edf91b937433e4643178865c59ef6625fc7f20c0b1d2dae8014a59ea57b",
+      "asset_bytes": 26777813,
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/gulp79/rclone-extra/v1.76.0-extra/COPYING",
+      "license_url_prefix": "https://raw.githubusercontent.com/gulp79/rclone-extra/",
+      "license_sha256": "8cd2e9e750b90a04b7d82dbbca3930c696ae0309d7c10464f90a44f45754cd04",
+      "license_bytes": 1095,
+      "exe_name": "rclone",
+      "exe_version_output": "rclone v1.76.0-extra",
+      "extra_backends": ["alist", "alldebrid", "teldrive", "terabox"]
+    },
+    "upstream": {
+      "display_name": "rclone 官方原版（Linux ARM64）",
+      "project": "rclone/rclone",
+      "fork_of": null,
+      "version": "v1.76.0",
+      "upstream_version": "v1.76.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "release_url": "https://github.com/rclone/rclone/releases/tag/v1.76.0",
+      "asset_name": "rclone-v1.76.0-linux-arm64.zip",
+      "asset_url": "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-arm64.zip",
+      "asset_url_prefix": "https://github.com/rclone/rclone/releases/download/",
+      "asset_sha256": "ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78",
+      "asset_bytes": 29231141,
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/rclone/rclone/v1.76.0/COPYING",
+      "license_url_prefix": "https://raw.githubusercontent.com/rclone/rclone/",
+      "license_sha256": "8cd2e9e750b90a04b7d82dbbca3930c696ae0309d7c10464f90a44f45754cd04",
+      "license_bytes": 1095,
+      "exe_name": "rclone",
+      "exe_version_output": "rclone v1.76.0",
+      "extra_backends": []
+    }
+  }
+}

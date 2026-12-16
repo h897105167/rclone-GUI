@@ -33,6 +33,9 @@
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
+#ifndef AppArch
+  #define AppArch "x64"
+#endif
 ; 内核来源后缀。默认来源（增强版）传空，安装包名就是 ...-setup.exe；
 ; 换来源时 build-release.ps1 传 -upstream，让两个来源的安装包不会同名覆盖。
 #ifndef ArtifactSuffix
@@ -58,11 +61,16 @@ DisableProgramGroupPage=yes
 ; lowest = 不要求管理员；用户把安装目录改到 Program Files 时 Inno 会按需提权（OverridesAllowed=dialog）。
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+#if AppArch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ; x64compatible 需要 Inno Setup 6.3 以上：它允许在 ARM64 上用 x64 模拟运行，比写死 x64 兼容面大。
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 OutputDir={#OutputDir}
-OutputBaseFilename=RCGUI-{#AppVersion}-windows-x64-setup{#ArtifactSuffix}
+OutputBaseFilename=RCGUI-{#AppVersion}-windows-{#AppArch}-setup{#ArtifactSuffix}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

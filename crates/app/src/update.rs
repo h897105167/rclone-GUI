@@ -112,9 +112,16 @@ impl Kind {
     }
 
     fn suffix(self) -> &'static str {
-        match self {
-            Kind::Setup => "-windows-x64-setup.exe",
-            Kind::Portable => "-windows-x64-portable.zip",
+        if cfg!(all(windows, target_arch = "aarch64")) {
+            match self {
+                Kind::Setup => "-windows-arm64-setup.exe",
+                Kind::Portable => "-windows-arm64-portable.zip",
+            }
+        } else {
+            match self {
+                Kind::Setup => "-windows-x64-setup.exe",
+                Kind::Portable => "-windows-x64-portable.zip",
+            }
         }
     }
 }
@@ -1385,13 +1392,18 @@ mod tests {
 
     #[test]
     fn asset_name_is_exact() {
+        let arch = if cfg!(all(windows, target_arch = "aarch64")) {
+            "arm64"
+        } else {
+            "x64"
+        };
         assert_eq!(
             asset_name("0.3.0", Kind::Setup),
-            "RCGUI-0.3.0-windows-x64-setup.exe"
+            format!("RCGUI-0.3.0-windows-{arch}-setup.exe")
         );
         assert_eq!(
             asset_name("v0.3.0", Kind::Portable),
-            "RCGUI-0.3.0-windows-x64-portable.zip"
+            format!("RCGUI-0.3.0-windows-{arch}-portable.zip")
         );
     }
 
@@ -1536,7 +1548,7 @@ mod tests {
     fn parse_release_picks_matching_asset_and_sums() {
         let info = parse_release(&release_json("v0.3.0", 10), "0.2.1", Kind::Setup).unwrap();
         assert_eq!(info.latest, "0.3.0");
-        assert_eq!(info.asset.name, "RCGUI-0.3.0-windows-x64-setup.exe");
+        assert_eq!(info.asset.name, asset_name("0.3.0", Kind::Setup));
         assert_eq!(
             info.sums_url,
             format!("https://github.com/{REPO}/releases/download/v0.3.0/SHA256SUMS")
