@@ -2,6 +2,7 @@
 name = "rclone_client"
 version.workspace = true
 edition.workspace = true
+license-file = "../../LICENSE"
 description = "rclone 进程管理（legacy）：RC 客户端与连接状态已迁往 rcgui-rc"
 
 [dependencies]

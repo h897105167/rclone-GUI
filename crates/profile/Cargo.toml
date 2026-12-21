@@ -2,6 +2,7 @@
 name = "rcgui-profile"
 version.workspace = true
 edition.workspace = true
+license-file = "../../LICENSE"
 description = "RCGUI 档案模型与持久化：版本化单文档，区分「用户保存的期望配置」与「rclone 运行态」"
 
 [dependencies]

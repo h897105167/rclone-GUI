@@ -2,6 +2,7 @@
 name = "rclone-gui"
 version.workspace = true
 edition.workspace = true
+license-file = "../../LICENSE"
 build = "build.rs"
 
 [[bin]]

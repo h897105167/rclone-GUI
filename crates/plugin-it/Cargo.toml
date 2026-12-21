@@ -2,6 +2,7 @@
 name = "plugin_it"
 version.workspace = true
 edition.workspace = true
+license-file = "../../LICENSE"
 # 只是测试脚手架：不进发布包、不上商店目录。
 publish = false
 

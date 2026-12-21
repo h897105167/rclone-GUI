@@ -273,4 +273,4 @@ Issues, plugin submissions, and Pull Requests are welcome. Please read [`CONTRIB
 
 ## 📄 License
 
-This repository does not yet declare a project license; beyond GitHub's Terms of Service and applicable law, no additional license to reuse the source is granted. Third-party components retain their own licenses and are bundled in `licenses/` within release archives (for example, rclone is MIT-licensed).
+This repository's original source code is licensed under [MITNC-1.0](LICENSE) (MIT + NO CLAUDE, a source-available license and not OSI open source): MIT-style permissions for everyone except Anthropic, PBC, its affiliates, personnel acting on its behalf, and automated systems it operates. Third-party components retain their own licenses and are bundled in `licenses/` within release archives (for example, rclone is MIT-licensed); they are not affected by this repository's license.
