@@ -247,6 +247,7 @@ pub struct Active {
 pub struct Engine {
     active: Mutex<HashMap<String, Slot>>,
     generation: AtomicU64,
+    watched_uploads: Mutex<std::collections::VecDeque<(i64, String)>>,
 }
 
 /// `start` 占下的槽位。没 `commit` 就被丢弃（包括提交出错、或被中途取消）时会自动释放，
@@ -274,6 +275,48 @@ impl Drop for Claim<'_> {
 }
 
 impl Engine {
+    // core/transferred 比 job/status 留得久，收尾释放槽位之后仍需识别旧文件。
+    fn remember_upload(&self, jobid: i64, task: &SyncTask) {
+        let mut recent = self.watched_uploads.lock().unwrap();
+        recent.retain(|(id, _)| *id != jobid);
+        if crate::sync_watch::watches(task) {
+            recent.push_front((jobid, task.local.clone()));
+            recent.truncate(1024);
+        }
+    }
+
+    pub fn stale_source(&self, jobid: i64, error: &str) -> bool {
+        // 只认 Windows 打开源文件时的 ERROR_FILE_NOT_FOUND。目录不存在、
+        // 拒绝访问、目标端错误和混合错误都不能按改名处理。
+        let Some(path) = error
+            .strip_prefix("failed to open source object: GetFileAttributesEx ")
+            .and_then(|s| s.strip_suffix(": The system cannot find the file specified."))
+        else {
+            return false;
+        };
+        if path.contains(['\r', '\n']) {
+            return false;
+        }
+        let recent = self.watched_uploads.lock().unwrap();
+        let Some((_, root)) = recent.iter().find(|(id, _)| *id == jobid) else {
+            return false;
+        };
+        let normalize = |s: &str| {
+            s.trim_start_matches(r"\\?\")
+                .replace('/', "\\")
+                .to_ascii_lowercase()
+        };
+        let root = normalize(root);
+        let root = root.trim_end_matches('\\');
+        !root.is_empty()
+            && normalize(path)
+                .strip_prefix(root)
+                .and_then(|s| s.strip_prefix('\\'))
+                .is_some_and(|s| {
+                    !s.is_empty() && !s.contains(':') && !s.split('\\').any(|p| p == "..")
+                })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -417,6 +460,7 @@ impl Engine {
     /// 确实带这个字段，每次内核启动都会换一个值。所以这里换代只是让自管内核的中断判得
     /// 更早、更明确，不是唯一手段。
     pub fn on_core_started(&self) -> u64 {
+        self.watched_uploads.lock().unwrap().clear();
         self.generation.fetch_add(1, Ordering::SeqCst) + 1
     }
 
@@ -487,6 +531,7 @@ pub async fn start(rc: &RcClient, engine: &Engine, task: &SyncTask) -> Result<i6
     } else {
         rc.sync_copy_async(src, dst, false).await?
     };
+    engine.remember_upload(jobid, task);
     claim.commit(jobid);
     // 顺手记下这个作业属于哪个内核实例。查不到不影响启动，只是之后没法用它判换代。
     if let Some(exec) = fetch_execute_id(rc, jobid).await {
@@ -564,6 +609,7 @@ pub async fn poll(rc: &RcClient, engine: &Engine) -> Vec<Finished> {
         match (&known_exec, &execute_id_from(&raw)) {
             (Some(known), Some(now)) if known != now => {
                 // 同一个地址上的 rclone 被换掉了：数字作业号现在可能指向别人的作业。
+                engine.watched_uploads.lock().unwrap().clear();
                 engine.release(&task_id);
                 done.push(Finished {
                     task_id,
@@ -631,6 +677,34 @@ mod tests {
             last_run: String::new(),
             last_status: String::new(),
         }
+    }
+
+    #[test]
+    fn missing_file_is_transient_only_for_watched_uploads_in_this_core() {
+        let e = Engine::new();
+        let mut t = task();
+        t.local = "D:/Photos/".into();
+        let err = r"failed to open source object: GetFileAttributesEx \\?\D:\Photos\sub\新建文本文档.txt: The system cannot find the file specified.";
+        e.remember_upload(7, &t);
+        assert!(e.stale_source(7, err));
+        assert!(!e.stale_source(8, err));
+        assert!(!e.stale_source(7, &err.replace("Photos", "Photos2")));
+        assert!(!e.stale_source(7, &err.replace("file specified", "path specified")));
+        assert!(!e.stale_source(7, &err.replace("source", "destination")));
+        let denied = err.replace(
+            "The system cannot find the file specified.",
+            "Access is denied.",
+        );
+        assert!(!e.stale_source(7, &denied));
+        e.on_core_started();
+        assert!(!e.stale_source(7, err));
+        t.auto_sync = Some(false);
+        e.remember_upload(9, &t);
+        assert!(!e.stale_source(9, err));
+        t.auto_sync = Some(true);
+        t.direction = DIR_DOWN.into();
+        e.remember_upload(10, &t);
+        assert!(!e.stale_source(10, err));
     }
 
     fn at(s: i64) -> DateTime<Local> {

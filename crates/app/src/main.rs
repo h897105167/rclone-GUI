@@ -2192,6 +2192,14 @@ async fn build_tasks(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>) {
                 .unwrap_or("")
                 .to_string();
             if !error.is_empty() {
+                // 旧路径在扫描后被改名或删除，监视器会重新扫描。既不报错也不画成成功。
+                if group
+                    .strip_prefix("job/")
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .is_some_and(|id| ctx.maint.engine.stale_source(id, &error))
+                {
+                    continue;
+                }
                 failures.push((format!("{group}|{name}"), name.clone(), error.clone()));
             }
             tmap.insert(

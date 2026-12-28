@@ -292,6 +292,8 @@ fn sync_rows(tasks: &[SyncTask], engine: Option<&sync_tasks::Engine>) -> Vec<Syn
                 t("已停用").to_string()
             } else if let Some(reason) = task.last_status.strip_prefix("failed: ") {
                 f("上次失败：{}", &[&reason])
+            } else if task.last_status == "rescan" {
+                t("等待执行").to_string()
             } else if task.last_status.is_empty() {
                 t("尚未运行").to_string()
             } else {
@@ -2467,7 +2469,17 @@ async fn poll_finished(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>) {
         return;
     }
     let client = ctx.rc.client().await;
-    let finished = sync_tasks::poll(&client, &ctx.maint.engine).await;
+    let mut finished = sync_tasks::poll(&client, &ctx.maint.engine).await;
+    // 旧文件没有传成功。保留监视器的失败退避和重扫，即使改名通知丢了也能补传。
+    for item in &mut finished {
+        if item
+            .status
+            .strip_prefix("failed: ")
+            .is_some_and(|err| ctx.maint.engine.stale_source(item.jobid, err))
+        {
+            item.status = "rescan".into();
+        }
+    }
     if finished.is_empty() {
         return;
     }
@@ -2496,6 +2508,9 @@ async fn poll_finished(ctx: &Arc<Ctx>, ui: &Weak<MainWindow>) {
     };
     if changed {
         for item in &finished {
+            if item.status == "rescan" {
+                continue;
+            }
             let level = if item.status.starts_with("failed") {
                 2
             } else {
